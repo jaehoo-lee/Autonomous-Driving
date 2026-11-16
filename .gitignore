@@ -11,9 +11,6 @@ dist/
 # Virtual environments
 .venv/
 venv/
-env/
-ENV/
-
 # Model checkpoints / weights
 *.pt
 *.ckpt
@@ -36,3 +33,4 @@ models/*.pth
 
 .github
 
+assignment3/output/
