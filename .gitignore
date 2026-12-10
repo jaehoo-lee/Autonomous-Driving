@@ -34,3 +34,6 @@ models/*.pth
 .github
 
 assignment3/output/
+
+# Local notes for AI-assisted coding (not uploaded)
+docs/
