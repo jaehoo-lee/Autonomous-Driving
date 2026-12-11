@@ -7,6 +7,7 @@
 입력: rgb uint8 (180, 320, 3)
 출력: 클래스 번호 uint8 (180, 320). 번호는 CLASSES 순서다.
 """
+import os
 import sys
 
 import numpy as np
@@ -106,12 +107,32 @@ def build_model(arch):
                   widths=tuple(int(v) for v in arch.get("widths", (16, 32, 64, 96, 128))))
 
 
+def pick_device():
+    """CUDA를 실제로 쓸 수 있을 때만 "cuda"를 고른다. 아니면 "cpu"(느리지만 주행은 계속된다).
+
+    - 순위 사이트는 제출할 때 채점 장치(자동(GPU 우선) / CPU / GPU(CUDA))를 고르고, 서버는
+      ASSIGNMENT3_DEVICE를 설정한다(2026-12-11 확인, 값의 정확한 형식은 추론). CPU를 고르면 CPU를 쓴다.
+    - torch.cuda.is_available()만 믿지 않는다. CUDA_VISIBLE_DEVICES가 빈 값이면 True인데도 장치 0이 없어
+      첫 사용에서 죽었다(2026-12-11 로컬 확인). 드라이버나 GPU 세대가 빌드와 안 맞는 경우도 첫 커널에서야 드러난다.
+    """
+    requested = os.environ.get("ASSIGNMENT3_DEVICE", "").strip().lower()
+    if requested == "cpu":
+        return "cpu"
+    try:
+        if torch.cuda.is_available() and torch.cuda.device_count() > 0:
+            torch.ones(1, device="cuda").add_(1).item()  # 커널 하나를 실제로 실행해 본다
+            return "cuda"
+    except Exception as error:
+        print(f"segnet: CUDA unusable, using CPU ({error!r})", file=sys.stderr, flush=True)
+    return "cpu"
+
+
 class SegModel:
     """주행 중 추론용 래퍼. 첫 출력 전에 생성해 워밍업까지 끝낸다."""
 
     def __init__(self, weights_path, device="auto", half=True, warmup=20, fuse=True, cuda_graph=True):
         if device == "auto":
-            device = "cuda" if torch.cuda.is_available() else "cpu"
+            device = pick_device()
         self.device = torch.device(device)
         self._graph = None
         if self.device.type == "cuda":

@@ -1,0 +1,5 @@
+# 서버 점검용 requirements. build_zip.py --smoke 가 ZIP의 requirements.txt로 넣는다.
+# 서버 GPU RTX 5070 Ti(Blackwell)는 CUDA 12.8 이상용 PyTorch가 필요하다. 로컬에서 검증한 버전으로 고정한다.
+--extra-index-url https://download.pytorch.org/whl/cu128
+numpy
+torch==2.10.0
