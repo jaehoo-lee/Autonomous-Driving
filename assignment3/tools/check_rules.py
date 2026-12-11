@@ -8,7 +8,7 @@ python tools/check_rules.py  → 항목별 PASS / WARN / FAIL. FAIL이 하나라
  R3 제출 코드(controller.py, autodrive/)는 env/·tools/ 를 import하거나 경로로 읽지 않는다
  R4 제출 코드는 stdout에 제어값 JSON 말고 아무것도 쓰지 않는다
  R5 실행 경로에서 쓰는 외부 라이브러리는 requirements.txt 에 있다
- R6 데이터·가중치·실행 결과는 git에 올라가지 않는다(.gitignore)
+ R6 데이터·실행 결과·학습 체크포인트는 git에 올라가지 않는다(.gitignore). 최종 가중치 models/segnet.pt만 공유용으로 넣는다
  R7 모델 가중치와 코드의 클래스·구조가 맞는다
  R8 tools/ 는 제출 ZIP에서 빠진다(ZIP 빌더가 생기면 점검)
 """
@@ -165,16 +165,23 @@ def check_requirements(trees):
         report("R5", "PASS", "실행 경로의 외부 라이브러리가 모두 requirements.txt에 있음")
 
 
+SHARED_WEIGHTS = "assignment3/models/segnet.pt"  # 팀 공유를 위해 이 파일 하나만 git에 넣는다(2026-12-11 결정)
+
+
 def check_gitignore():
     samples = ["assignment3/data/vision/v1/train/seed_1.npz", "assignment3/data/vision_runs/r/best.pt",
-               "assignment3/models/segnet.pt", "docs/x.md"]
+               "assignment3/models/other.pt", "docs/x.md"]
     not_ignored = [p for p in samples if git("check-ignore", "-q", p).returncode != 0]
+    shared_ignored = git("check-ignore", "-q", SHARED_WEIGHTS).returncode == 0
     status = git("status", "--porcelain", "--untracked-files=all").stdout.splitlines()
-    leaked = [line for line in status if re.search(r"\.(npz|npy|pt|pth|ckpt|onnx)$|data/|vision_runs", line)]
+    leaked = [line for line in status
+              if re.search(r"\.(npz|npy|pt|pth|ckpt|onnx)$|data/|vision_runs", line) and SHARED_WEIGHTS not in line]
     if not_ignored or leaked:
         report("R6", "FAIL", f"git 제외 안 됨: {not_ignored} {leaked}")
+    elif shared_ignored:
+        report("R6", "WARN", f"{SHARED_WEIGHTS}가 .gitignore에 걸려 팀원에게 공유되지 않음")
     else:
-        report("R6", "PASS", "데이터·가중치·실행 결과·docs는 git 제외")
+        report("R6", "PASS", f"데이터·실행 결과·학습 체크포인트·docs는 git 제외, 최종 가중치 {SHARED_WEIGHTS}만 포함")
 
 
 def check_weights():
