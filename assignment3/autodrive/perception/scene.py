@@ -279,7 +279,7 @@ class SceneParser:
             if marks:
                 mk = np.array(marks)
                 _, d_mark = prior.project(mk[:, 0], mk[:, 1])
-                ok = np.abs(d_mark) < C.MARK_GATE * width
+                ok = np.abs(d_mark) < (C.MARK_GATE * width if math.isfinite(gate) else 1.5 * width)
                 centers.extend(mk[ok].tolist())
                 weights.extend([C.MARK_W] * int(ok.sum()))
         if singles:

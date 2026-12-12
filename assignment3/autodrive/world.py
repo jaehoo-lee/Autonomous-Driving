@@ -260,6 +260,8 @@ class World:
         for track in sorted(self.tracks, key=lambda tr: tr.s_rear):
             if track.s_front + C.LONG_MARGIN < rear_bumper:
                 continue                                    # 지나갔다
+            if C.OFFROAD_DROP and road.valid and (track.d_max < -road.width + 0.3 or track.d_min > road.width - 0.3):
+                continue                                    # 차량은 도로 위에만 있다
             if t - track.last_seen > C.TRACK_LOST_TIME and self._should_see(track, road):
                 continue                                    # 보여야 하는데 안 보인다(오검출이었거나 놓침)
             if kept and track.s_rear < kept[-1].s_front:     # 같은 차량이 둘로 기억됐다: 더 많이 본 쪽으로 합친다
