@@ -101,6 +101,8 @@ class Track:
         kind = self.kind
         if kind == "big":
             h = self.height
+            if h is None and C.BIG_UNKNOWN_LEN:
+                return C.LENGTH_BIG
             return C.LENGTH_TRAILER if h is None or h >= C.TRAILER_HEIGHT else C.LENGTH_BIG
         return _LENGTH[kind]
 
@@ -275,6 +277,9 @@ class StateEstimator:
         self.d_raw, self.psi_raw = float(road.offset), float(road.heading)
         kgrid = signed_kappa_grid(road)
         vehicles = scene.vehicles
+        if C.PH_FILTER:                                   # 도로 밖 유령(떠 있는 차체 조각이 먼 바닥으로 잡힘)
+            edge = float(road.width) - C.PH_IN
+            vehicles = [v for v in vehicles if v.d_max >= -edge and v.d_min <= edge]
         if C.HIDDEN_FIX:
             fixed = self._road_fix(road, kgrid)
             if fixed is not road:
@@ -291,6 +296,11 @@ class StateEstimator:
             tr.age = t - tr.last_seen
         self._associate(vehicles, t)
         self._prune(t, road)
+        if C.PH_FILTER:
+            edge = float(road.width) - C.PH_IN
+            self.tracks = [tr for tr in self.tracks if tr.d_max >= -edge and tr.d_min <= edge]
+        if C.LOW_H > 0:
+            self.tracks = [tr for tr in self.tracks if tr.height is None or tr.height >= C.LOW_H]
         self._signal_update(scene.signal, t)
         from .plan import S_GRID
         for tr in self.tracks:
@@ -360,7 +370,9 @@ class StateEstimator:
         tr.d_min = min(v.d_min for v in full)
         tr.d_max = max(v.d_max for v in full)
         tr.spans = (tr.spans + [tr.d_max - tr.d_min])[-5:]
-        tr.hist = [h for h in tr.hist if t - h[0] <= C.MOTO_FIT_T] + [(t, (tr.d_min + tr.d_max) / 2)]
+        tr.hist = [h for h in tr.hist if t - h[0] <= C.MOTO_FIT_T]
+        if not C.VD_RANGE or s_rear - self.s < C.VD_RANGE:
+            tr.hist.append((t, (tr.d_min + tr.d_max) / 2))
         tr.vd = self._lateral_speed(tr.hist)
 
     @staticmethod
@@ -369,7 +381,7 @@ class StateEstimator:
             return 0.0
         ts = np.array([h[0] for h in hist])
         ds = np.array([h[1] for h in hist])
-        if ts[-1] - ts[0] < 0.2:
+        if ts[-1] - ts[0] < C.VD_SPAN:
             return 0.0
         tm = ts - ts.mean()
         vd = float((tm * (ds - ds.mean())).sum() / max((tm * tm).sum(), 1e-9))

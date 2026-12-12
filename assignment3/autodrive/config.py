@@ -142,3 +142,16 @@ MOTO_STICKY = 0            # 오토바이로 이만큼 본 기억은 승용차�
 
 # 주행 파이프라인 선택: "v07"(이 파일과 world·planning·control) 또는 "v2"(autodrive/v2/, docs/assignment3_v2_design.md)
 PIPELINE = "v07"
+
+# ---- 멈칫 고치기 실험 (aiad-pass, 2026-12-13). 모두 0 = v07 그대로 ----
+CHANGE_MODE = 0            # 1: 차로 변경 길이를 횡가속 대신 L = K(v)·√h (facts 5.6, 속도와 거의 무관). K는 CHANGE_K_LOW~CHANGE_K
+CHANGE_K_LOW, CHANGE_K = 7.0, 10.0
+PASS_EDGE = 0              # 1: 지나는 목표를 도로 중앙 대신 바깥 끝 쪽(해결안 2: 반대 차로 바깥에 붙어 지남)
+REST_LANE = 0.0            # >0: 차량을 지난 뒤 도로 중앙 대신 방금 지난 차량의 차로 쪽 W·REST_LANE 로(다음 차는 반대 차로)
+EGO_NEAR = 0.0             # >0: 이 거리 안에 지금 보이는 차량은 횡위치를 도로 모델 대신 내 차 기준(카메라 횡거리)으로 잰다.
+                           # 느릴 때 내 차 근처 중심선이 1m 넘게 틀려, 옆 공간이 있는데도 '비켜야 한다'고 보고 6km/h로 기었다(seed 6000004)
+CHANGE_BACKOFF = 0.0       # >0: 비킬 거리(window)가 이보다 짧으면 6km/h로 따라붙지 말고 3km/h로 떨어져 간격을 벌린다(6km/h 추종은 간격이 안 늘어 영영 못 비킨다)
+ODO_FIX = 0                # 1: 내 차 움직임 모형 고침(2026-12-13 측정 2.2만 프레임): 회전 비 0.8 → ODO_GAIN,
+                           # 차체 중심은 뒷바퀴 축을 중심으로 돌아 회전마다 옆으로 ODO_ARM·dψ 밀린다(옛 모형은 0, 옆 오차의 90%)
+ODO_GAIN = 0.95
+ODO_ARM = 1.5

@@ -32,6 +32,10 @@ def make_driver(model):
 def ego_motion(speed, steering_deg, dt):
     """지난 프레임 이후 내 차 움직임 (앞 dx, 오른쪽 dy, 회전 dpsi 오른쪽 +). 자전거 모형에 부족 조향 보정."""
     delta = steering_deg / C.STEER_COMMAND_MAX * C.STEER_LIMIT_RAD
+    if C.ODO_FIX:
+        dpsi = C.ODO_GAIN * speed * math.tan(delta) / C.WHEELBASE * dt
+        step = speed * dt
+        return step * math.cos(dpsi / 2), step * math.sin(dpsi / 2) + C.ODO_ARM * dpsi, dpsi
     dpsi = C.YAW_GAIN * speed * math.tan(delta) / C.WHEELBASE / (1.0 + C.YAW_UNDERSTEER * speed * speed) * dt
     step = speed * dt
     return step * math.cos(dpsi / 2), step * math.sin(dpsi / 2), dpsi

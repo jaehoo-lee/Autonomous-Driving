@@ -147,7 +147,10 @@ def limit_accel(speed_kmh, v_kmh, steer_deg):
     if speed_kmh <= v_kmh or a <= C.ACC_STEER_FREE:
         return speed_kmh
     frac = max(0.0, 1.0 - (a - C.ACC_STEER_FREE) / (C.ACC_STEER_FULL - C.ACC_STEER_FREE))
-    return min(speed_kmh, v_kmh + C.ACC_GAP_MIN + (15.0 - C.ACC_GAP_MIN) * frac)
+    out = min(speed_kmh, v_kmh + C.ACC_GAP_MIN + (15.0 - C.ACC_GAP_MIN) * frac)
+    if C.ACC_FLOOR > 0:
+        out = max(out, min(speed_kmh, C.ACC_FLOOR))
+    return out
 
 
 def safe_command(steer, speed_kmh):

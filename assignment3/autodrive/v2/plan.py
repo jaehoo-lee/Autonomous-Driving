@@ -150,6 +150,7 @@ class Planner:
         self.kgrid_ff = self.kgrid
         self.hold = C.HOLD         # 이번 신호에서 설 자리(정지선 앞 거리). 가까운 자리로 바꾸면 그 신호 동안 유지
         self.spot_d = None         # 이번 신호에서 고른 정지 횡위치
+        self.rest_sign = None      # REST_MODE: 마지막에 지난 차량의 차로(-1 왼쪽, +1 오른쪽)
 
     def ego_bulge(self, s_a, s_b, v=0.0):
         """곡선에서 곧은 내 차체 앞끝이 바깥쪽으로 나가는 양(현과 호의 차). 반환 (왼쪽, 오른쪽) 더할 양.
@@ -254,6 +255,8 @@ class Planner:
         매 프레임 지금 위치에서 다시 짜도 끝점이 밀리지 않는다. 이미 전이 구간 안이면 지금 기울기를 잇는 Hermite."""
         h = b - a
         length = max(l_min(h, v) * C.L_PREF_FACTOR, 1.0)
+        if C.FIRST_EARLY:
+            length = max(length, min(end, C.L_MAX))
         start = end - length
         if start > 0.5 and abs(slope) < 0.05:
             if abs(h) > 0.03:
@@ -325,6 +328,9 @@ class Planner:
                 m = min(C.PREF_MARGIN, (c_hi - c_lo) / 2)
                 pref = min(max(prev_d, c_lo + m), c_hi - m)
                 pref += C.CENTER_PULL * ((c_lo + c_hi) / 2 - pref)   # 여유가 남으면 통로 가운데 쪽으로(설계 4.2)
+                msides = {side for _, side in members}
+                if C.PASS_EDGE and len(msides) == 1:   # 해결안 2: 차량에서 멀리(바깥 끝 쪽), 필요한 만큼만
+                    pref = max(c_lo, c_hi - C.PASS_CLEAR) if -1 in msides else min(c_hi, c_lo + C.PASS_CLEAR)
             want = None
             if s_a <= 0.0:                             # 이미 옆이다: 지금 자리가 통로 안이어야 한다
                 if members and not (c_lo - C.ALONG_TOL <= d_now <= c_hi + C.ALONG_TOL):
@@ -419,6 +425,8 @@ class Planner:
             side = -1 if d_now < (box.d_lo + box.d_hi) / 2 else 1
             return [side]
         opts = [s for s, ok in ((-1, left_ok), (1, right_ok)) if ok]
+        if C.LANE_SIDE and len(opts) == 2:
+            return [1 if (box.d_lo + box.d_hi) < 0 else -1]
         kept = self.sides.get(box.tid)
         if kept in opts and box.s_a < C.COMMIT_DIST:
             return [kept]
@@ -549,6 +557,7 @@ class Planner:
         return res, [], v_h, reason
 
     def plan(self, ego, road, tracks, signal, t):
+        self._dbg_ego = ego
         lim = ego.width - C.WHEEL_HALF - C.EDGE_MARGIN
         self.kgrid = signed_kappa_grid(road)
         self.kgrid_ff = kappa_box_grid(road, C.TR_KBASE) if C.TR_KBASE > 0 else self.kgrid
@@ -566,6 +575,7 @@ class Planner:
                     slope = max(min(p_ref, C.SLOPE_MAX), -C.SLOPE_MAX)
         self.last_s = ego.s
         preds = self.predictions(tracks, ego, t)
+        self.update_rest_sign(tracks, ego)
         caps = self.caps(ego, road, signal, t)
         cap_reason = min(caps, key=caps.get)
         v_cap = caps[cap_reason]
@@ -584,7 +594,14 @@ class Planner:
                     if v > v_top + 1e-6:
                         continue
                     boxes = self.boxes_const(preds, v, ego, t, mc, mm)
-                    res = self.best(boxes, d_now, lim_m, v, slope)
+                    rest = self.rest_for(boxes, ego, lim_m)
+                    res = self.best(boxes, d_now, lim_m, v, slope, rest)
+                    if res is None and C.DECIDE_T > 0:      # 먼 차량 때문에 지금 늦추지 않는다(가까이 와서 다시 판단)
+                        near = [b for b in boxes if b.s_a < C.DECIDE_T * v + C.DECIDE_MIN]
+                        if len(near) < len(boxes):
+                            res = self.best(near, d_now, lim_m, v, slope, self.rest_for(near, ego, lim_m))
+                            if res is not None:
+                                boxes = near
                     if res is not None:
                         reason = cap_reason if v >= v_cap - 1e-6 else f"corridor{round(v * 3.6)}"
                         if mc == C.MARGIN_TIGHT:
@@ -604,6 +621,28 @@ class Planner:
         result = Plan(np.clip(path_from(knots, d_now), -lim, lim), speed, reason, sides, knots, boxes, caps)
         self.last = result
         return result
+
+    def rest_for(self, boxes, ego, lim):
+        """차량이 없을 때 돌아갈 자리. REST_MODE 1: 마지막 차량의 차로 쪽(차량은 차로를 번갈아 놓인다)."""
+        if not C.REST_MODE:
+            return None
+        if boxes:
+            last = max(boxes, key=lambda b: b.s_a)
+            sign = -1.0 if (last.d_lo + last.d_hi) < 0 else 1.0
+        elif self.rest_sign is not None:
+            sign = self.rest_sign
+        else:
+            return None
+        return float(min(max(sign * ego.width * C.REST_FRAC, -lim), lim))
+
+    def update_rest_sign(self, tracks, ego):
+        """옆에 있거나 막 지난 차량의 차로를 기억한다."""
+        best = None
+        for tr in tracks:
+            if tr.s_rear - ego.s < C.FRONT_X and (best is None or tr.s_rear > best.s_rear):
+                best = tr
+        if best is not None:
+            self.rest_sign = -1.0 if (best.d_min + best.d_max) < 0 else 1.0
 
     def follow(self, preds, ego, t, lim, v_cap, d_now, slope):
         """통로가 없다: 실행 가능한 앞부분까지만 경로를 만들고, 막는 차량 뒤에서 그 속도로 따라간다(서지 않는다).

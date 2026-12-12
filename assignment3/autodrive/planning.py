@@ -37,8 +37,15 @@ class Plan:
         return d
 
 
+def _k(v):
+    return C.CHANGE_K_LOW + (C.CHANGE_K - C.CHANGE_K_LOW) * min(max(v / C.V_MAX, 0.0), 1.0)
+
+
 def change_length(v, delta):
     """코사인 모양으로 delta만큼 옮기는 데 필요한 거리(횡가속도 A_LAT_CHANGE)."""
+    if C.CHANGE_MODE:
+        return min(max(C.CHANGE_MIN_LENGTH, _k(v) * math.sqrt(abs(delta))),
+                   max(C.CHANGE_MIN_LENGTH, math.pi * v * math.sqrt(abs(delta) / (2 * C.A_LAT_CHANGE))))
     return max(C.CHANGE_MIN_LENGTH, math.pi * v * math.sqrt(abs(delta) / (2 * C.A_LAT_CHANGE)))
 
 
@@ -46,6 +53,13 @@ def change_speed(window, delta):
     """window m 안에 delta만큼 옮길 수 있는 최고 속도. 차량도 앞으로 가므로 그만큼 여유가 생긴다."""
     if abs(delta) < 0.05:
         return C.V_MAX
+    if C.CHANGE_MODE:
+        k_ok = max(window, 0.0) / math.sqrt(abs(delta))      # 쓸 수 있는 K
+        if k_ok >= C.CHANGE_K:
+            return C.V_MAX
+        frac = (k_ok - C.CHANGE_K_LOW) / (C.CHANGE_K - C.CHANGE_K_LOW)
+        q = math.pi * math.sqrt(abs(delta) / (2 * C.A_LAT_CHANGE))
+        return max(C.OBJ_SPEED + max(window, 0.0) / q, max(frac, 0.0) * C.V_MAX)
     q = math.pi * math.sqrt(abs(delta) / (2 * C.A_LAT_CHANGE))
     return C.OBJ_SPEED + max(window, 0.0) / q
 
@@ -79,8 +93,16 @@ def _constraints(world, road, vehicles=()):
         moto = track.kind == "moto" or (C.MOTO_STICKY > 0 and track.moto_count >= C.MOTO_STICKY)
         clearance = C.CLEARANCE + (C.CLEARANCE_MOTO_EXTRA if moto else 0.0)
         d_lo, d_hi = track.box(road.offset)
+        if C.EGO_NEAR > 0:
+            rel0, rel1 = track.s_back - world.s - 2.0, track.s_front - world.s + 1.0
+            for vehicle in vehicles:
+                if (vehicle.ys is not None and not vehicle.touches_side and vehicle.s_near < C.EGO_NEAR
+                        and rel0 <= vehicle.s_near <= rel1):
+                    shift = (road.offset + (float(vehicle.ys.min()) + float(vehicle.ys.max())) / 2) - (vehicle.d_min + vehicle.d_max) / 2
+                    d_lo, d_hi = d_lo + shift, d_hi + shift
+                    break
         boxes.append((track.s_back - world.s, track.s_front - world.s, d_lo, d_hi))
-        out.append((s0, s1, _options(d_lo, d_hi, clearance, limit), track.s_rear - world.s < C.FRONT_X))
+        out.append((s0, s1, _options(d_lo, d_hi, clearance, limit), track.s_rear - world.s < C.FRONT_X, (d_lo + d_hi) / 2))
     for vehicle in vehicles:
         if vehicle.s_far < 0 or vehicle.s_near > C.DETECTION_RANGE:
             continue
@@ -91,7 +113,7 @@ def _constraints(world, road, vehicles=()):
         center, half = (vehicle.d_min + vehicle.d_max) / 2, max((vehicle.d_max - vehicle.d_min) / 2, C.WIDTH_MOTO / 2)
         s0 = vehicle.s_near - C.OVERHANG_CAR - C.FRONT_X - C.LONG_MARGIN
         s1 = max(vehicle.s_far, vehicle.s_near + C.LENGTH_MOTO) - C.REAR_X + C.LONG_MARGIN
-        out.append((s0, s1, _options(center - half, center + half, C.CLEARANCE, limit), vehicle.s_near < C.FRONT_X))
+        out.append((s0, s1, _options(center - half, center + half, C.CLEARANCE, limit), vehicle.s_near < C.FRONT_X, center))
     return sorted(out, key=lambda c: c[0])
 
 
@@ -108,6 +130,14 @@ def _target(pref, option):
     return min(max(pref, lo + margin), hi - margin)
 
 
+def _pref(option):
+    """선택지 안 선호 위치. PASS_EDGE: 차량에서 먼 끝(도로 바깥 쪽). 선택지는 (-limit, 왼쪽 상한) 또는 (오른쪽 하한, limit)."""
+    if C.PASS_EDGE:
+        lo, hi = option
+        return lo if abs(lo) >= abs(hi) else hi
+    return C.D_PREF
+
+
 def _choose(constraints, d_now):
     """구간마다 선택지 하나와 목표 d를 고른다. 목표는 선택지 안에서 도로 중앙(D_PREF)에 가장 가까운 값
     (이미 그 차량 옆이면 지금 위치에 가장 가까운 값). 고르는 기준은 옆으로 옮길 양 / 쓸 수 있는 거리²의 합
@@ -116,15 +146,15 @@ def _choose(constraints, d_now):
     combos = itertools.product(*[c[2] for c in constraints])
     if math.prod(len(c[2]) for c in constraints) > 256:     # 너무 많으면 앞에서부터 하나씩 고른다
         chosen, prev = [], d_now
-        for s0, _, options, _ in constraints:
+        for s0, _, options, _, _ in constraints:
             option = min(options, key=lambda o: _gap(prev, o))
             chosen.append(option)
-            prev = _target(d_now if s0 <= 0 else C.D_PREF, option)
+            prev = _target(d_now if s0 <= 0 else _pref(option), option)
         combos = [tuple(chosen)]
     for combo in combos:
         cost, prev_d, prev_end, targets = 0.0, d_now, 0.0, []
-        for (s0, s1, _, _), option in zip(constraints, combo):
-            target = _target(d_now if s0 <= 0 else C.D_PREF, option)
+        for (s0, s1, _, _, _), option in zip(constraints, combo):
+            target = _target(d_now if s0 <= 0 else _pref(option), option)
             window = max(s0 - max(prev_end, 0.0), 1.0)
             cost += abs(target - prev_d) / window ** 2
             targets.append(target)
@@ -148,7 +178,7 @@ def plan(scene, world, speed):
     # (2026-12-12 seed 7000009: 바로 앞 오토바이를 빼서 들이받음)
     constraints = [c for c in _constraints(world, road, scene.vehicles)
                    if not (c[3] and c[2] and min(_gap(d_now, o) for o in c[2]) > C.CROSS_MAX)]
-    for index, (s0, s1, options, _) in enumerate(constraints):
+    for index, (s0, s1, options, _, _) in enumerate(constraints):
         if not options:
             blocked = True
             limits["blocked"] = math.sqrt(2 * C.A_BRAKE * max(0.0, s0 - 0.5))
@@ -156,7 +186,7 @@ def plan(scene, world, speed):
             break
     combo, targets = _choose(constraints, d_now) if constraints else ((), [])
     prev_end, prev_d = 0.0, d_now
-    for index, ((s0, s1, _, alongside), option, d) in enumerate(zip(constraints, combo, targets)):
+    for index, ((s0, s1, _, alongside, _), option, d) in enumerate(zip(constraints, combo, targets)):
         if knots and abs(d - prev_d) < 0.05:
             prev_end = max(prev_end, s1)                              # 같은 위치: 고원을 잇는다
             continue
@@ -167,11 +197,25 @@ def plan(scene, world, speed):
         must = _gap(prev_d, option)
         # 이미 그 차량 옆에 있으면 속도를 줄여도 소용없다. 비상 정지 검사에 맡긴다. 앞에 있으면 그 속도로 따라가며 옮긴다
         if must > 0.05 and not (window <= 0 and alongside):
-            limits[f"change{index}"] = math.sqrt(change_speed(window, must) ** 2 + 2 * C.A_BRAKE * max(0.0, start))
+            v_ch = change_speed(window, must)
+            if C.CHANGE_BACKOFF > 0 and window < C.CHANGE_BACKOFF and start <= 0.5:
+                v_ch = min(v_ch, C.OBJ_SPEED * 0.5)
+            limits[f"change{index}"] = math.sqrt(v_ch ** 2 + 2 * C.A_BRAKE * max(0.0, start))
         prev_end, prev_d = max(s1, end), d
     # 마지막 차량을 지나면(차량이 없으면 지금부터) 도로 중앙으로 천천히 돌아간다: 다음 차량이 어느 쪽에 있든 덜 옮긴다.
     # 막혔으면 차로 중심 안쪽에서 기다린다. '지금 자리 유지'는 추정 오차가 쌓여 도로 끝으로 흘러갔다(seed 6000015)
     rest = C.D_PREF if not blocked else min(max(prev_d, -road.width / 2), road.width / 2)
+    if C.REST_LANE > 0 and not blocked:
+        sign = getattr(world, "_rest_sign", 0.0)
+        if constraints:
+            sign = 1.0 if (constraints[-1][4] if len(constraints[-1]) > 4 else 0.0) > 0 else -1.0
+        for track in world.tracks:          # 옆에 있거나 막 지난 차량의 차로를 기억
+            if track.s_rear - world.s < C.FRONT_X:
+                world._rest_sign = sign_of = -1.0 if sum(track.box(d_now)) < 0 else 1.0
+                if not constraints:
+                    sign = sign_of
+        if sign:
+            rest = sign * road.width * C.REST_LANE
     if abs(prev_d - rest) > 0.05:
         start = max(prev_end, 0.0)
         knots.append((start, start + max(change_length(v, rest - prev_d), C.RETURN_LENGTH), prev_d, rest))
