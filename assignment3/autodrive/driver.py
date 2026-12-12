@@ -33,7 +33,8 @@ def ego_motion(speed, steering_deg, dt):
     """지난 프레임 이후 내 차 움직임 (앞 dx, 오른쪽 dy, 회전 dpsi 오른쪽 +). 자전거 모형에 부족 조향 보정."""
     delta = steering_deg / C.STEER_COMMAND_MAX * C.STEER_LIMIT_RAD
     if C.ODO_FIX:
-        dpsi = C.ODO_GAIN * speed * math.tan(delta) / C.WHEELBASE * dt
+        gain = C.ODO_GAIN_LOW if (C.ODO_GAIN_LOW > 0 and speed < C.ODO_LOW_V) else C.ODO_GAIN
+        dpsi = gain * speed * math.tan(delta) / C.WHEELBASE * dt
         step = speed * dt
         return step * math.cos(dpsi / 2), step * math.sin(dpsi / 2) + C.ODO_ARM * dpsi, dpsi
     dpsi = C.YAW_GAIN * speed * math.tan(delta) / C.WHEELBASE / (1.0 + C.YAW_UNDERSTEER * speed * speed) * dt
@@ -62,6 +63,17 @@ def road_pixel_steer(labels):
     centers = (road[ok] * cols).sum(1) / rows_w[ok]
     weight = np.arange(r0, r1)[ok] - r0 + 1.0          # 가까운(아래) 행을 더 믿는다
     u = float((centers * weight).sum() / weight.sum())
+    if C.LOST_REACT_FREE:
+        # 차량이 있는 열은 빼고, 도로만 보이는 가장 넓은 열 구간의 가운데로(차량 쪽으로 붙지 않게)
+        free = (road.sum(0) > 3) & ((band == C.C_VEHICLE).sum(0) == 0)
+        best, run, best_c = 0, 0, None
+        for i, f in enumerate(free):
+            run = run + 1 if f else 0
+            if run > best:
+                best, best_c = run, i - (run - 1) / 2
+        if best_c is None or best < 8:
+            return None
+        u = float(best_c)
     ratio = (u - (w - 1) / 2) / ((w - 1) / 2) * C.TAN_HALF_FOV
     alpha = math.atan(ratio)
     distance = 8.0

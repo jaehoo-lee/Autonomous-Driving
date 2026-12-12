@@ -7,6 +7,7 @@
 그 차종의 길이 상한을 쓴다.
 """
 import math
+import numpy as np
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -124,6 +125,7 @@ class World:
         for track in self.tracks:
             track.s_rear += C.OBJ_SPEED * self.dt
             track.age = t - track.last_seen
+        self._road_valid = scene.road.valid
         self._associate(scene.vehicles, t)
         self._prune(t, scene.road)
         self._signal(scene.signal, t)
@@ -182,7 +184,7 @@ class World:
         track.seen += 1
         track.last_seen = t
         if any(v.touches_side or v.touches_bottom for v in group):
-            if C.PARTIAL_SHIFT:
+            if C.PARTIAL_SHIFT and getattr(self, '_road_valid', True):
                 # 보이는 조각은 실제 차량의 일부다: 기억 횡범위와 아예 다른 쪽이면 기억이 틀렸다(seed 7000024:
                 # 급커브 너머에서 본 버스를 도로 밖에 기억하고, 가까이선 화면 끝에 걸려 고칠 수 없었다)
                 lo = min(v.d_min for v in group)
@@ -198,6 +200,19 @@ class World:
                         track.pshift = 0
                 else:
                     track.pshift = 0
+            if C.PARTIAL_EDGE and track.seen > 5 and getattr(self, '_road_valid', True):
+                # 옆 끝에 걸린 조각: 화면 가운데 쪽 경계는 실제 차량 경계다(seed 9000011: 승용차를 폭 3.3m로 기억한 채
+                # 옆에 붙은 동안 갱신하지 못해 좁은 길에서 22초 6km/h로 따라감)
+                pieces = [v for v in group if v.touches_side and not v.touches_bottom and v.ys is not None and len(v.ys)]
+                if pieces:
+                    right = sum(float(np.mean(v.ys)) for v in pieces) > 0
+                    width = WIDTH[track.kind] + 0.3
+                    if right:
+                        track.d_min = min(v.d_min for v in pieces)
+                        track.d_max = min(track.d_max, track.d_min + width) if track.d_max > track.d_min else track.d_min + width
+                    else:
+                        track.d_max = max(v.d_max for v in pieces)
+                        track.d_min = max(track.d_min, track.d_max - width) if track.d_max > track.d_min else track.d_max - width
             return              # 일부가 화면 밖이다: 조각들의 위치·횡범위·높이는 믿지 않는다
         for v in group:
             if v.height is not None and C.HEIGHT_RANGE[0] <= v.s_near - C.CAM_X <= C.HEIGHT_RANGE[1]:

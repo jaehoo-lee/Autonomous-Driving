@@ -161,3 +161,6 @@ LOST_REACT = 0             # (aiad-pass) 도로를 잃으면 화면의 도로 �
 LOST_REACT_ROWS = (85, 160)
 LOST_REACT_V = 12.0 / 3.6
 LOST_REACT_GRASS = 0.0       # >0: 화면 가운데 1/3의 풀 비율이 이보다 클 때만(풀밭 쪽을 향할 때만) 반응
+PARTIAL_EDGE = 0           # (aiad-pass) 화면 옆 끝에 걸린 조각의 안쪽(화면 가운데 쪽) 경계로 기억의 안쪽 경계를 고치고, 차종 폭보다 넓으면 바깥을 줄인다
+LOST_REACT_FREE = 0        # 1: 반응 조향을 차량 없는 도로 열 구간 가운데로
+ODO_GAIN_LOW, ODO_LOW_V = 0.0, 5.0   # >0: 이 속도(m/s) 아래에서 쓰는 요 비율(정답 자료: 저속·큰 조향에서 0.95~1.0)
