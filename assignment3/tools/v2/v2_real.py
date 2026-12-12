@@ -188,6 +188,15 @@ def run(job):
             hist_s.append((world.s, s_true))
             if len(hist_s) == hist_s.maxlen and v > 3:
                 err["ego_s2"].append(abs((hist_s[-1][0] - hist_s[0][0]) - (hist_s[-1][1] - hist_s[0][1])))
+            # 내 차 d 오차를 옆 차량 쪽 부호로(+ = 차량에서 먼 쪽으로 잘못 봄). 옆에 큰 차가 가리면 중심선이 그쪽으로 끌리는지
+            side_c = [((g_lo + g_hi) / 2 - d_true) for g_sr, g_sf, g_lo, g_hi in (g.now(t) for g in truth)
+                      if g_sr - s_true < 6.0 and g_sf - s_true > -6.0 and abs((g_lo + g_hi) / 2 - d_true) < 5.0]
+            if v > 15 / 3.6:
+                if side_c:
+                    c0 = min(side_c, key=abs)
+                    err["ego_d_away_side"].append((d_est - d_true) * (-1.0 if c0 > 0 else 1.0))
+                else:
+                    err["ego_d_signed_clear"].append(d_est - d_true)
             # 차량: 정답마다 트랙 찾기
             tracks = list(world.tracks)
             for gt in truth:
@@ -350,7 +359,7 @@ def pooled(rows):
     lines = []
     for k in sorted(allv):
         xs = allv[k]
-        if k.startswith(("front_", "back_", "lat_")) or k == "trigger":
+        if k.startswith(("front_", "back_", "lat_", "ego_d_away", "ego_d_signed")) or k == "trigger":
             lines.append(f"  {k:22s} p10 {np.percentile(xs, 10):+.2f} p50 {np.percentile(xs, 50):+.2f} p90 {np.percentile(xs, 90):+.2f} (n={len(xs)})")
         elif k.startswith("miss_") or k == "trigger_missing":
             lines.append(f"  {k:22s} 비율 {np.mean(xs):.3f} (n={len(xs)})")

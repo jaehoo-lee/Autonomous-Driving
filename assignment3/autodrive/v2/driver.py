@@ -3,15 +3,34 @@
 v07 Driver와 같은 꼴이다: Driver(model).step(rgb, speed_kmh, steering_deg, t) → (조향 도, 속도 km/h).
 eval_drive가 읽는 .last 키와 .world.s / .world.tracks(s_rear, s_front, d_min, d_max, kind)를 채운다.
 """
+import math
 import sys
 import time
 
+from .. import config as C07
 from ..driver import ego_motion
 from ..perception.scene import SceneParser
 from . import config as C
 from .control import limit_accel, pursuit, safe_command
 from .plan import Planner
 from .state import StateEstimator
+
+
+def ego_motion_pedal(speed, steering_deg, dt, pedal):
+    """지난 프레임 내 차 움직임(앞 dx, 오른쪽 dy, 회전 dpsi 오른쪽 +). 회전율 = 자전거 모형 × 페달에 따른 비(facts 5.7·5.10):
+    유지 0.95, 가속하면 느릴수록 많이 준다(8m/s에서 페달 0.5 → 0.6, 25m/s → 0.9), 제동 0.7~0.85."""
+    v = speed
+    if pedal > 0.02:
+        k = 0.7 * min(max(1.0 - (v - 8.0) / 20.0, 0.1), 1.0)
+        gain = C.YAW_HOLD - k * min(pedal, 0.5)
+    elif pedal < -0.02:
+        gain = 0.7 + 0.15 * min(max((v - 6.0) / 14.0, 0.0), 1.0)
+    else:
+        gain = C.YAW_HOLD
+    delta = steering_deg / C07.STEER_COMMAND_MAX * C07.STEER_LIMIT_RAD
+    dpsi = gain * v * math.tan(delta) / C07.WHEELBASE * dt
+    step = v * dt
+    return step * math.cos(dpsi / 2), step * math.sin(dpsi / 2), dpsi
 
 
 class Driver:
@@ -22,6 +41,7 @@ class Driver:
         self.planner = Planner()
         self.frames = 0
         self.last_steer = 0.0
+        self.last_speed_cmd = 0.0
         self.last_t = None
         self.last = {}
         self._ms = []
@@ -35,7 +55,12 @@ class Driver:
             speed = max(0.0, speed_kmh / 3.6)
             dt = 0.0 if self.last_t is None else min(max(t - self.last_t, 0.0), 0.2)
             self.last_t = t
-            scene = self.parser.parse(labels, ego_motion(speed, steering_deg, dt), dt)
+            if C.YAW_MODEL:
+                pedal = max(-1.0, min(1.0, (self.last_speed_cmd - speed_kmh) / 15.0))
+                motion = ego_motion_pedal(speed, steering_deg, dt, pedal)
+            else:
+                motion = ego_motion(speed, steering_deg, dt)
+            scene = self.parser.parse(labels, motion, dt)
             ego, tracks, signal = self.world.update(t, speed, steering_deg, scene)
             road = self.world.road
             plan = self.planner.plan(ego, road, tracks, signal, t)
@@ -60,6 +85,7 @@ class Driver:
             command = safe_command(self.last_steer, min(speed_kmh, C.FALLBACK_SPEED))
             self.last = dict(t=t, error=repr(error), cmd=command)
         self.last_steer = command[0]
+        self.last_speed_cmd = command[1]
         self._ms.append((time.perf_counter() - started) * 1000)
         if self.frames % C.LOG_EVERY == 0:
             self._log()

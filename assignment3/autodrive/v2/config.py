@@ -65,7 +65,7 @@ VISIBLE_MIN = 5.0
 A_LAT_CURVE = 0.0          # 곡선 속도 제한 √(a/κ). 0이면 끔(설계 4.3: 비교용 스위치)
 FOLLOW_GAP = 3.0           # 통로가 없을 때 앞 차량 뒷면과 내 앞 범퍼 사이 남길 거리
 FOLLOW_MAX = 40 / 3.6       # 따라가기 속도 상한(경로가 10km/h 기준이라)
-FOLLOW_STOP_GO = 1         # 따라가기: 간격이 있으면 FOLLOW_MIN 이상, 없으면 선다(3~8km/h로 기지 않는다, v07 V_CREEP 15)
+FOLLOW_STOP_GO = 0         # 1: 간격이 있으면 FOLLOW_MIN 이상, 없으면 선다. 64맵(6M·7M): 1은 완주 40·충돌 81, 0은 46·67이라 끔
 FOLLOW_MIN = 12 / 3.6
 FOLLOW_PREPOS = 1.0          # 0: 따라가며 미리 옮기지 않는다, 0.5: 옮기되 도로 끝에서 FOLLOW_PREPOS_EDGE 떼어, 1: 원래대로
 FOLLOW_PREPOS_EDGE = 0.8
@@ -131,6 +131,8 @@ FALLBACK_SPEED = 20.0
 
 # ---- 상태 추정 (설계 3절). 값은 v07 world.py 설정에서 옮겨 왔다(v07 파일과 독립) ----
 S_RATIO_MIN, S_RATIO_MAX = 0.7, 1.4
+YAW_MODEL = 0              # 1: 장면 해석기에 줄 내 차 회전을 페달에 따른 비로(driver.ego_motion_pedal), 0: v07 ego_motion(비 0.8 고정)
+YAW_HOLD = 0.95
 # 내 차 근처(카메라가 못 보는 곳) 중심선: 보이는 첫 자리 s_r에서 기억한 곡률로 거꾸로 적분해 다시 만든다(v2_log 단계 2)
 HIDDEN_FIX = 0             # 1: 아래 방식으로 다시 만든다. 기억 곡률이 틀려(모델 곡률이 직선으로 번짐) 6M 32맵 21 → 16, 끔
 HIDDEN_S_MIN, HIDDEN_S_MAX = 5.0, 9.0   # s_r 범위(가장 가까운 중심점 + HIDDEN_PAD를 이 안으로)
