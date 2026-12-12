@@ -41,6 +41,34 @@ def ego_motion(speed, steering_deg, dt):
     return step * math.cos(dpsi / 2), step * math.sin(dpsi / 2), dpsi
 
 
+def road_pixel_steer(labels):
+    """도로를 잃었을 때: 화면 아래쪽 도로 픽셀(차량은 빼고)의 가운데 방향으로 조향(도)."""
+    import numpy as np
+    r0, r1 = C.LOST_REACT_ROWS
+    band = labels[r0:r1]
+    road = np.isin(band, C.ROAD_LIKE)
+    if road.mean() < 0.02:
+        return None
+    if C.LOST_REACT_GRASS > 0:
+        w3 = band.shape[1] // 3
+        if (band[:, w3:2 * w3] == C.C_GRASS).mean() < C.LOST_REACT_GRASS:
+            return None
+    w = band.shape[1]
+    cols = np.arange(w)
+    rows_w = road.sum(1)
+    ok = rows_w > 3
+    if not ok.any():
+        return None
+    centers = (road[ok] * cols).sum(1) / rows_w[ok]
+    weight = np.arange(r0, r1)[ok] - r0 + 1.0          # 가까운(아래) 행을 더 믿는다
+    u = float((centers * weight).sum() / weight.sum())
+    ratio = (u - (w - 1) / 2) / ((w - 1) / 2) * C.TAN_HALF_FOV
+    alpha = math.atan(ratio)
+    distance = 8.0
+    delta = math.atan(2 * C.WHEELBASE * math.sin(alpha) / distance)
+    return delta / C.STEER_LIMIT_RAD * C.STEER_COMMAND_MAX
+
+
 class Driver:
     def __init__(self, model):
         self.model = model
@@ -65,7 +93,17 @@ class Driver:
             self.world.update(t, speed, scene)
             result = plan(scene, self.world, speed)
             steer, aim = pursuit(scene.road, result, speed)
-            command = safe_command(steer, result.speed * 3.6)
+            v_cmd = result.speed
+            if C.LOST_REACT and not scene.road.valid:
+                react = road_pixel_steer(labels)
+                if react is not None:
+                    steer = react
+                    v_cmd = min(v_cmd, C.LOST_REACT_V)
+                    result.reason = "react"
+                elif C.LOST_REACT >= 2:          # 도로가 안 보인다: 조향은 계획대로, 천천히(급커브 꼭짓점에서 풀만 보일 때)
+                    v_cmd = min(v_cmd, C.LOST_REACT_V)
+                    result.reason = "lost_slow"
+            command = safe_command(steer, v_cmd * 3.6)
             self.last = dict(t=t, s=self.world.s, v=speed_kmh, cmd=command, reason=result.reason,
                              d=scene.road.offset, width=scene.road.width, road=scene.road.valid,
                              tracks=len(self.world.tracks), vehicles=len(scene.vehicles),

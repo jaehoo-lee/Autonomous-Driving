@@ -155,3 +155,9 @@ ODO_FIX = 0                # 1: 내 차 움직임 모형 고침(2026-12-13 측�
                            # 차체 중심은 뒷바퀴 축을 중심으로 돌아 회전마다 옆으로 ODO_ARM·dψ 밀린다(옛 모형은 0, 옆 오차의 90%)
 ODO_GAIN = 0.95
 ODO_ARM = 1.5
+PARTIAL_SHIFT = 0          # (aiad-pass) 화면 끝에 걸린 조각이 기억 횡범위와 1m 넘게 떨어져 연속 N번 오면 기억을 그쪽으로 옮긴다
+PARTIAL_SHIFT_N = 3
+LOST_REACT = 0             # (aiad-pass) 도로를 잃으면 화면의 도로 픽셀 쪽으로 조향(옛 중심선을 직선으로 믿고 풀밭으로 나가는 것 방지)
+LOST_REACT_ROWS = (85, 160)
+LOST_REACT_V = 12.0 / 3.6
+LOST_REACT_GRASS = 0.0       # >0: 화면 가운데 1/3의 풀 비율이 이보다 클 때만(풀밭 쪽을 향할 때만) 반응
