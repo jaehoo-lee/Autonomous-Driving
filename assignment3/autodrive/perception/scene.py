@@ -258,6 +258,30 @@ class SceneParser:
                 singles.append((pa[0], pa[1], 1.0))             # 왼쪽 끝: 중심은 오른쪽(+d)
             elif not cut_b:
                 singles.append((pb[0], pb[1], -1.0))
+        if C.MARK_CENTER:
+            marks = []
+            n = cls.shape[1]
+            for k, radius in enumerate(C.SCAN_RADII):
+                m = (cls[k] == C.C_MARK) & _SCAN_IN[k]
+                if not m.any():
+                    continue
+                padded = np.concatenate([[False], m, [False]])
+                change = np.flatnonzero(np.diff(padded.astype(np.int8)))
+                for a, b in zip(change[0::2], change[1::2] - 1):
+                    if (b - a + 1) * _ANGLE_STEP * radius > 0.6 or a < 3 or b > n - 4:
+                        continue
+                    if not (_SCAN_IN[k, a - 3:a].all() and _SCAN_IN[k, b + 1:b + 4].all()):
+                        continue
+                    if not ((cls[k, a - 3:a] == C.C_ROAD).all() and (cls[k, b + 1:b + 4] == C.C_ROAD).all()):
+                        continue
+                    phi = (C.SCAN_ANGLES[a] + C.SCAN_ANGLES[b]) / 2
+                    marks.append((C.CAM_X + radius * math.cos(phi), radius * math.sin(phi)))
+            if marks:
+                mk = np.array(marks)
+                _, d_mark = prior.project(mk[:, 0], mk[:, 1])
+                ok = np.abs(d_mark) < C.MARK_GATE * width
+                centers.extend(mk[ok].tolist())
+                weights.extend([C.MARK_W] * int(ok.sum()))
         if singles:
             e = np.array(singles)
             s_edge, d_edge = prior.project(e[:, 0], e[:, 1])
