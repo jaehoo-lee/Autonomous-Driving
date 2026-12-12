@@ -59,8 +59,40 @@ def track(ego, plan, kgrid, steer_now):
     return kappa / C.CURV_PER_DEG
 
 
-def pursuit(road, plan, v, steer_now):
+_RATE_T = None
+
+
+def rate_envelope(plan, kgrid, v, s0):
+    """조향 속도 한계 안에서 앞으로 필요한 조향에 닿을 수 있는 명령 범위(도).
+    필요 조향 u(T) = 경로 곡률(s0 + v(T + 지연))/곡률당 조향. |명령 − u(T)| ≤ R·T 를 모든 T에서."""
+    global _RATE_T
+    from .plan import S_GRID
+    if _RATE_T is None:
+        _RATE_T = np.arange(0.02, C.RATE_SPAN + 1e-9, 0.02)
+    T = _RATE_T
+    sp = np.minimum(s0 + v * (T + C.RATE_DELAY), S_GRID[-1] - C.FF_SPAN)
+    h = C.FF_SPAN
+    d0 = plan.offsets(sp)
+    d2 = (plan.offsets(sp + h) - 2 * d0 + plan.offsets(np.maximum(sp - h, 0.0))) / (h * h)
+    kr = np.interp(sp, S_GRID, kgrid)
+    u = (kr / np.maximum(1.0 - kr * d0, 0.3) + d2) / C.CURV_PER_DEG
+    room = C.STEER_RATE * C.RATE_SHARE * T + C.RATE_TOL
+    return float(np.max(u - room)), float(np.min(u + room))
+
+
+def pursuit(road, plan, v, steer_now, kgrid=None):
     """목표 경로 위 주시점을 향하는 조향 명령(도). 반환 (조향, 주시점 x, y)."""
+    steer, x, y = _pursuit(road, plan, v, steer_now)
+    if C.RATE_ENV and kgrid is not None and v > 5.0:
+        # PP 명령을 '앞으로 필요한 조향에 제때 닿을 수 있는 범위'로 묶는다(여유 RATE_TOL은 PP의 되먹임 몫)
+        lo, hi = rate_envelope(plan, kgrid, v, max(C.DELAY_COMP * v, 0.0))
+        before = steer
+        steer = min(max(steer, lo), hi) if lo <= hi else 0.5 * (lo + hi)
+        pursuit.env = (round(lo, 1), round(hi, 1), round(steer - before, 1))
+    return steer, x, y
+
+
+def _pursuit(road, plan, v, steer_now):
     px, py, yaw = predicted_pose(v, steer_now, C.DELAY_COMP)
     c, s = math.cos(yaw), math.sin(yaw)
     rx, ry = px + C.REAR_AXLE_X * c, py + C.REAR_AXLE_X * s
@@ -69,7 +101,7 @@ def pursuit(road, plan, v, steer_now):
     look = look_distance(v)
     s_aim = px + C.REAR_AXLE_X + look
     ff = 0.0
-    if C.LOOK_MODE == 4:
+    if C.LOOK_MODE == 4 and v >= C.FF_MIN_V:
         # 도로 모양과 오차는 PP가, 경로의 옆 이동(전이) 곡률은 d''로 미리: 주시점은 지금 자리의 경로를 곧게 늘인 곳
         s0 = max(px, 0.0)
         d0 = plan.offset(s0)
@@ -107,6 +139,15 @@ def feedforward(road, plan, v, px, py, yaw):
     psi_e = yaw - path_heading
     delta = math.atan(C.WHEELBASE * kappa) - C.FF_K_PSI * psi_e - math.atan(C.FF_K_D * e * 10.0 / max(v, 3.0))
     return delta / C.STEER_LIMIT_RAD * C.STEER_COMMAND_MAX, float(q[0][0]), float(q[0][1])
+
+
+def limit_accel(speed_kmh, v_kmh, steer_deg):
+    """조향 중 가속 폭 제한. 시뮬레이터 페달은 (목표−현재)/15라서, 목표를 현재+차로 묶으면 가속이 준다."""
+    a = abs(steer_deg)
+    if speed_kmh <= v_kmh or a <= C.ACC_STEER_FREE:
+        return speed_kmh
+    frac = max(0.0, 1.0 - (a - C.ACC_STEER_FREE) / (C.ACC_STEER_FULL - C.ACC_STEER_FREE))
+    return min(speed_kmh, v_kmh + C.ACC_GAP_MIN + (15.0 - C.ACC_GAP_MIN) * frac)
 
 
 def safe_command(steer, speed_kmh):

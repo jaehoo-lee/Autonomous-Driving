@@ -145,16 +145,26 @@ class Planner:
         self.kgrid = np.zeros(len(S_GRID))
         self.kgrid_ff = self.kgrid
         self.hold = C.HOLD         # 이번 신호에서 설 자리(정지선 앞 거리). 가까운 자리로 바꾸면 그 신호 동안 유지
+        self.spot_d = None         # 이번 신호에서 고른 정지 횡위치
 
-    def ego_bulge(self, s_a, s_b):
+    def ego_bulge(self, s_a, s_b, v=0.0):
         """곡선에서 곧은 내 차체 앞끝이 바깥쪽으로 나가는 양(현과 호의 차). 반환 (왼쪽, 오른쪽) 더할 양.
-        오른쪽 굽음(κ>0)이면 끝이 왼쪽(-d)으로 나간다."""
+        오른쪽 굽음(κ>0)이면 끝이 왼쪽(-d)으로 나간다.
+        v>0이면 곡률이 갑자기 바뀌는 곳의 추종 오차도 더한다: 조향 속도 한계로 곡선 들머리에서 바깥으로,
+        날머리에서 안쪽으로 밀린다. 오차 ≈ TRANS_K·Δκ·v² (구간 앞 TRANS_PRE m부터 본다)."""
         i0, i1 = int(max(math.floor(s_a), 0)), int(min(math.ceil(s_b), C.HORIZON))
         if i1 < i0:
             return 0.0, 0.0
         k = self.kgrid[i0:i1 + 1]
         half = C.FRONT_X ** 2 / 2
-        return max(float(k.max()), 0.0) * half, max(-float(k.min()), 0.0) * half
+        left, right = max(float(k.max()), 0.0) * half, max(-float(k.min()), 0.0) * half
+        if C.TRANS_K > 0 and v > C.TRANS_MIN_V:
+            kw = self.kgrid[int(max(math.floor(s_a - C.TRANS_PRE), 0)):i1 + 1]
+            if len(kw) > 1:
+                e = C.TRANS_K * v * v
+                left += float((kw - np.minimum.accumulate(kw)).max()) * e
+                right += float((np.maximum.accumulate(kw) - kw).max()) * e
+        return left, right
 
     # ---------- 1. 옆 구간과 막는 범위 ----------
     @staticmethod
@@ -207,7 +217,7 @@ class Planner:
                 continue
             moto = tr.kind == "moto"
             reach = C.HALF_WIDTH + (margin_moto if moto else margin_car) + C.MARGIN_STEER
-            bulge_l, bulge_r = self.ego_bulge(s_a, s_b)
+            bulge_l, bulge_r = self.ego_bulge(s_a, s_b, v)
             out.append(Box(tr.id, s_a, s_b, d_lo - reach - bulge_r, d_hi + reach + bulge_l, d_lo, d_hi, moto, t_a))
         return sorted(out, key=lambda b: b.s_a)
 
@@ -372,7 +382,8 @@ class Planner:
         곡선 바깥 도로 끝은 곡률에 비례해 더 안쪽까지만(곡선에서 추종 오차가 커진다). 반환 (s_a, s_b, lo, hi) 목록."""
         k = self.kgrid
         ak = np.abs(k)
-        need = np.where(ak > C.KAPPA_LIM, (ak / C.KAPPA_LIM - 1) / np.maximum(ak, 1e-6), -np.inf)
+        # 안쪽 한계: 경로 곡률 κ/(1 − κ·d_안쪽) ≤ KAPPA_LIM → 안쪽으로 (1 − |κ|/KAPPA_LIM)/|κ| 까지만(급커브면 음수 = 바깥쪽에 있어야)
+        need = np.where(ak > 1e-3, (ak / C.KAPPA_LIM - 1) / np.maximum(ak, 1e-6), -np.inf)
         need = np.minimum(need, lim)
         shrink = C.CURVE_EDGE_K * np.maximum(ak - C.CURVE_EDGE_FROM, 0.0)
         lo = np.where(k < 0, np.maximum(need, -lim), -lim + np.where(k > 0, shrink, 0.0))
@@ -448,7 +459,7 @@ class Planner:
     def signal_stop(self, ego, signal, t, hold=None):
         """빨간불에서의 속도 상한. 15m 구역에 전속력으로 들어가 hold 앞에 서고, 초록 직후 정지선을 넘게 출발한다."""
         if signal is None or not signal.red or signal.stop_s is None:
-            self.hold = C.HOLD
+            self.hold, self.spot_d = C.HOLD, None
             return None
         hold = self.hold if hold is None else hold
         dist = signal.stop_s - (ego.s + C.FRONT_X)
@@ -477,6 +488,56 @@ class Planner:
             s = s + np.minimum(0.5 * C.ACCEL * tg ** 2, C.V_MAX * tg)
         return s
 
+    def signal_spot(self, preds, ego, signal, t, v_cap, d_now, slope, lim):
+        """신호 정지 자리 찾기. 후보 = 정지선 앞 거리(HOLD, 가운데, HOLD_NEAR) × 횡위치(0.25m 간격).
+        후보마다 내 차 시간별 자리(제동 → 정지 → 출발)와 차량 시간별 예측을 맞대 겹치는지 본다.
+        상자(옆 구간 전체를 한 횡범위로 묶음)로는 정지 중 차로를 바꾸는 오토바이가 양쪽을 다 막아 버린다.
+        겹치지 않는 후보 중 지금 횡위치(전에 고른 자리)에 가까운 것, 없으면 처음 겹치는 시각이 가장 늦은 것."""
+        holds = []
+        for h in (self.hold, C.HOLD, (C.HOLD + C.HOLD_NEAR) / 2, C.HOLD_NEAR):
+            if h not in holds and h <= self.hold + 1e-6:
+                holds.append(h)
+        ds = np.arange(-lim, lim + 1e-6, C.SPOT_STEP)
+        prev = self.spot_d if self.spot_d is not None else d_now
+        order = np.argsort(np.abs(ds - prev) + 0.3 * np.abs(ds - d_now))
+        v_plan = max(ego.v, 1.0)
+        best = None                                    # (첫 겹침 시각, hold, d, v_h)
+        h_all = np.abs(ds - d_now)
+        reach = np.where(h_all > 0.03, np.array([l_min(h, v_plan) for h in h_all]) * C.L_PREF_FACTOR, 0.0)
+        for hold in holds:
+            v_h = self.signal_stop(ego, signal, t, hold)
+            v_h = v_cap if v_h is None else min(v_h, C.V_MAX)
+            es = self.signal_profile(ego, signal, t, v_h, hold)
+            ok = ~((reach > max(float(es[-1]), 0.0) + 2.0) & (h_all > 0.3))    # 서기 전에 옆으로 다 못 가는 후보는 뺀다
+            moving = es[None, :] < reach[:, None]                               # (후보, 시각)
+            d_lo = np.where(moving, np.minimum(ds, d_now)[:, None], ds[:, None])
+            d_hi = np.where(moving, np.maximum(ds, d_now)[:, None], ds[:, None])
+            first = np.full(len(ds), math.inf)
+            for tr, rr, rf, lo, hi in preds:
+                m = C.MARGIN_MOTO if tr.kind == "moto" else C.MARGIN_CAR
+                along = (rr < es + C.FRONT_X + C.MARGIN_LONG) & (rf > es + C.REAR_X - C.MARGIN_LONG)
+                if not along.any():
+                    continue
+                hit = along[None, :] & (lo[None, :] < d_hi + C.HALF_WIDTH + m) & (hi[None, :] > d_lo - C.HALF_WIDTH - m)
+                any_hit = hit.any(axis=1)
+                idx = np.argmax(hit, axis=1)
+                first = np.minimum(first, np.where(any_hit, T_GRID[idx], math.inf))
+            first = np.where(ok, first, -1.0)
+            for i in order:
+                if best is None or first[i] > best[0] + 1e-9:
+                    best = (float(first[i]), hold, float(ds[i]), v_h)
+                if math.isinf(first[i]):
+                    break
+            if best is not None and math.isinf(best[0]):
+                break
+        first, hold, d, v_h = best
+        self.hold, self.spot_d = hold, d
+        res = self.best([], d_now, lim, v_plan, slope, rest=d) or (0.0, [], ())
+        reason = "signal" if hold == C.HOLD else "signal_near"
+        if not math.isinf(first):
+            reason = "signal_blocked"
+        return res, [], v_h, reason
+
     def plan(self, ego, road, tracks, signal, t):
         lim = ego.width - C.WHEEL_HALF - C.EDGE_MARGIN
         self.kgrid = signed_kappa_grid(road)
@@ -502,24 +563,8 @@ class Planner:
 
         chosen = None
         if "signal" in caps and v_cap < C.V_MAX - 0.1:
-            # 신호 정지: 서 있는 동안 지나갈 차량까지 보고 설 자리를 고른다(먼 자리가 막히면 정지선 바로 앞)
-            holds = [self.hold] + ([C.HOLD_NEAR] if self.hold != C.HOLD_NEAR else [])
-            for mc, mm, edge in ((C.MARGIN_CAR, C.MARGIN_MOTO, C.EDGE_MARGIN), (C.MARGIN_TIGHT, C.MARGIN_TIGHT, C.EDGE_TIGHT)):
-                lim_m = ego.width - C.WHEEL_HALF - edge
-                for hold in holds:
-                    v_h = self.signal_stop(ego, signal, t, hold)
-                    v_h = v_cap if v_h is None else min(v_h, C.V_MAX)
-                    boxes = self.boxes(preds, self.signal_profile(ego, signal, t, v_h, hold), mc, mm)
-                    res = self.best(boxes, d_now, lim_m, max(ego.v, 1.0), slope)
-                    if res is not None:
-                        self.hold = hold
-                        chosen = (res, boxes, v_h, "signal" if hold == C.HOLD else "signal_near")
-                        break
-                if chosen is not None:
-                    break
-            if chosen is None:                          # 피할 자리가 없어도 신호는 지킨다(지금 자리에서)
-                res = self.best([], d_now, lim, max(ego.v, 1.0), slope) or (0.0, [], ())
-                chosen = (res, [], v_cap, "signal_blocked")
+            # 신호 정지: 설 자리(정지선 앞 거리 × 횡위치)를 시간별 예측과 겹치지 않게 고른다
+            chosen = self.signal_spot(preds, ego, signal, t, v_cap, d_now, slope, lim)
         else:
             candidates = sorted({min(c / 3.6, v_cap) for c in C.SPEEDS_KMH}, reverse=True)
             for mc, mm, edge, v_top in ((C.MARGIN_CAR, C.MARGIN_MOTO, C.EDGE_MARGIN, C.V_MAX),

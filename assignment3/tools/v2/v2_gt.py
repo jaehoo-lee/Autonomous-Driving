@@ -167,7 +167,7 @@ def run_lap(job):
     from assignment3_scene import RoadGeometry
     from assignment3_sim import FinalDrivingEnv, signal_is_red, map_layout
     from autodrive.v2 import config as C
-    from autodrive.v2.control import pursuit, safe_command, safety_check, track
+    from autodrive.v2.control import limit_accel, pursuit, safe_command, safety_check, track
     from autodrive.v2.plan import Planner
     from autodrive.v2.state import EgoState, SignalState
 
@@ -199,6 +199,7 @@ def run_lap(job):
     hint, s_prev_mod, s_unwrapped = 0, None, 0.0
     reasons = collections.Counter()
     whys = collections.Counter()
+    lost = collections.Counter()      # 계획 이유별 잃은 시간(초): 0.02·(1 − v/100km/h)
     plan_hist, track_err = collections.deque(maxlen=11), []
     events, info, ms = [], {}, []
     first_off, steer_now = None, 0.0
@@ -249,11 +250,13 @@ def run_lap(job):
         if C.LOOK_MODE == 3:
             steer = track(ego, plan, planner.kgrid_ff, steer_now)
         else:
-            steer, _, _ = pursuit(road, plan, v, steer_now)
+            steer, _, _ = pursuit(road, plan, v, steer_now, planner.kgrid_ff if C.RATE_KGRID else planner.kgrid)
         steer, speed, why = safety_check(ego, road, tracks, t, steer_now, steer, plan.speed)
-        command = safe_command(steer, speed * 3.6)
+        speed_kmh = limit_accel(speed * 3.6, v * 3.6, max(abs(steer), abs(steer_now)))
+        command = safe_command(steer, speed_kmh)
         ms.append((time.perf_counter() - t0) * 1000)
         reasons[plan.reason + ("+" + why if why else "")] += 1
+        lost[plan.reason.split("_")[0] if plan.reason.startswith("signal") else plan.reason] += 0.02 * max(0.0, 1.0 - v / (100 / 3.6))
         if plan.reason == "follow" or plan.reason.startswith("corridor10") or plan.reason == "signal_blocked":
             w = planner.__dict__.get("why")
             whys[f"{plan.reason.split('_')[0]}:{w[0] if w else None}"] += 1
@@ -269,7 +272,7 @@ def run_lap(job):
             near = sorted(tracks, key=lambda tr: abs(tr.now(t)[0] - s_unwrapped))[:3]
             print(f"t={t:.2f} s={s_unwrapped:.1f} d={d:+.2f} psi={math.degrees(psi):+.1f} v={v * 3.6:.0f} st={steer_now:+.1f} "
                   f"cmd=({command[0]:+.1f},{command[1]:.0f}) {plan.reason}{'+' + why if why else ''} "
-                  f"p6={plan.offset(6):+.2f} p15={plan.offset(15):+.2f} on={int(env._on_road())} k={kap:+.3f} kc={kc_now:+.3f} kroad={kr_now:+.3f} tr={getattr(track, 'terms', None)} "
+                  f"p6={plan.offset(6):+.2f} p15={plan.offset(15):+.2f} on={int(env._on_road())} k={kap:+.3f} kc={kc_now:+.3f} kroad={kr_now:+.3f} tr={getattr(track, 'terms', None)} env={getattr(pursuit, 'env', None)} "
                   f"sig=({int(signal.red)},{'' if signal.stop_s is None else round(signal.stop_s - s_unwrapped, 1)}) why={planner.__dict__.get('why')} "
                   f"boxes={[(b.tid, round(b.s_a, 1), round(b.s_b, 1), round(b.lo, 2), round(b.hi, 2)) for b in plan.boxes[:3]]} "
                   f"near={[(tr.id, tr.vehicle_type[:4], [round(x - (s_unwrapped if i < 2 else 0), 1) for i, x in enumerate(tr.now(t))]) for tr in near]}",
@@ -319,7 +322,7 @@ def run_lap(job):
                 end=info.get("termination_reason"), lap=info.get("lap_time"), lane=round(info.get("lane_reward", 0.0), 2),
                 progress=round(info.get("progress", 0.0), 2),
                 collisions=info.get("collision_count"), violations=info.get("traffic_violations"), first_off=first_off,
-                events=events[:10], speed_by={k: round(v / total, 3) for k, v in reasons.most_common(8)},
+                events=events[:10], speed_by={k: round(v / total, 3) for k, v in reasons.most_common(8)}, lost_by={k: round(v, 2) for k, v in lost.items()},
                 why_by={k: round(v / total, 3) for k, v in whys.most_common(6)},
                 track_p95=round(float(np.percentile([e[0] for e in track_err], 95)), 3) if track_err else None,
                 track_p95_curve=round(float(np.percentile([e[0] for e in track_err if e[1] > 0.05] or [0.0], 95)), 3),
@@ -373,6 +376,12 @@ def main():
             for e in r["events"]:
                 print(f"        {json.dumps(e, ensure_ascii=False)}")
     print(summarize(rows, f"[{args.name}] set={args.set}") + f"  ({time.time() - started:.0f}초)")
+    lost_all = collections.Counter()
+    for r in rows:
+        if r.get("lap"):
+            lost_all.update(r.get("lost_by", {}))
+    n_fin = max(sum(1 for r in rows if r.get("lap")), 1)
+    print("  완주 맵 평균 잃은 시간(초): " + ", ".join(f"{k} {v / n_fin:.2f}" for k, v in lost_all.most_common(10)))
     RUNS.mkdir(parents=True, exist_ok=True)
     out = RUNS / f"{time.strftime('%Y%m%d-%H%M%S')}_gt_{args.name}.json"
     out.write_text(json.dumps(dict(overrides=args.set, rows=rows), ensure_ascii=False, indent=1), encoding="utf-8")
