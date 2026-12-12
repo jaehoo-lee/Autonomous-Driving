@@ -139,3 +139,6 @@ CURVE_DECEL = 15.0         # CURVE_PROFILE에서 곡선까지 쓰는 감속도(m
 CURVE_LEAD = 5.0           # 이 거리 안의 곡선은 제동 여유 없이
 MOTO_STICKY = 0            # 오토바이로 이만큼 본 기억은 승용차로 바뀌어도 오토바이 여유를 둔다(0: 끔). 10은 64맵에서 나쁨. 가까이서 차로를
                            # 바꾸는 오토바이는 비스듬해 횡범위가 1.8m로 보여 승용차가 되고 여유가 빠졌다(seed 7000001, 7000009)
+
+# 주행 파이프라인 선택: "v07"(이 파일과 world·planning·control) 또는 "v2"(autodrive/v2/, docs/assignment3_v2_design.md)
+PIPELINE = "v07"

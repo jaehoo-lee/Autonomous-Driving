@@ -33,9 +33,13 @@ _WORKER = {}
 
 
 def apply_overrides(pairs):
-    from autodrive import config
+    from autodrive import config as config07
     for pair in pairs:
         key, value = pair.split("=", 1)
+        config = config07
+        if key.startswith("v2."):              # v2 설정: --set v2.MARGIN_CAR=0.4
+            from autodrive.v2 import config
+            key = key[3:]
         if not hasattr(config, key):
             raise SystemExit(f"config에 없는 이름: {key}")
         setattr(config, key, type(getattr(config, key))(float(value)) if not isinstance(getattr(config, key), str) else value)
@@ -98,11 +102,11 @@ def _trace_row(step, driver, info, env):
 
 
 def run(job):
-    from autodrive.driver import Driver
+    from autodrive.driver import make_driver
     seed, trace_every = job
     env, model = _WORKER["env"], _WORKER["model"]
     rgb, info = env.reset(seed=seed)
-    driver = Driver(model)
+    driver = make_driver(model)
     reasons = collections.Counter()
     events, trace, recent = [], [], []
     collisions, violations, step = 0, 0, 0

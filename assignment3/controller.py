@@ -50,8 +50,8 @@ def main():
     global latest
     started = time.perf_counter()
     # 첫 제어값을 내기 전에 모델 로드와 워밍업을 끝낸다(시뮬레이터는 첫 출력까지 기다린다)
-    from autodrive.driver import Driver, load_model
-    driver = Driver(load_model())
+    from autodrive.driver import load_model, make_driver
+    driver = make_driver(load_model())
     print(f"[controller] ready in {time.perf_counter() - started:.1f}s, segnet on {driver.model.device}",
           file=sys.stderr, flush=True)
     threading.Thread(target=receive, daemon=True).start()

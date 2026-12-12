@@ -63,8 +63,12 @@ def k_of(v):
 
 
 def l_min(h, v):
-    """옆 이동 h를 코사인으로 옮기는 데 필요한 전이 길이 K(v)·√h."""
-    return k_of(v) * math.sqrt(abs(h))
+    """옆 이동 h를 코사인으로 옮기는 데 필요한 전이 길이 K(v)·√h. PATH_SLOPE_MAX > 0이면 기울기 상한도
+    (코사인 전이 최대 기울기 (π/2)·h/L ≤ PATH_SLOPE_MAX): 크게 비스듬하면 인식이 도로 방향을 놓친다."""
+    length = k_of(v) * math.sqrt(abs(h))
+    if C.PATH_SLOPE_MAX > 0:
+        length = max(length, 1.5708 * abs(h) / C.PATH_SLOPE_MAX)
+    return length
 
 
 _L_SCAN = np.arange(1.0, 80.0, 0.5)
@@ -308,10 +312,12 @@ class Planner:
                 self.why = ("empty", s_a, c_lo, c_hi)
                 return None
             if not members:                            # 곡률 구간: 지금 목표가 범위 안이면 검사만
-                targets.append((s_a, s_b, c_lo, c_hi))
+                targets.append((s_a, s_b, c_lo, c_hi, False))
                 if c_lo - C.ALONG_TOL <= prev_d <= c_hi + C.ALONG_TOL:
                     continue
                 if prev_end is not None and s_a < prev_end:
+                    if C.ZONE_SOFT:                    # 앞 통로와 겹쳐 옮길 수 없다: 벌점만(검사에서 다시 잰다)
+                        continue
                     self.why = ("zone_overlap", s_a, prev_d, c_lo, c_hi)
                     return None
                 pref = min(max(prev_d, c_lo), c_hi)
@@ -351,7 +357,7 @@ class Planner:
                 slack = (b.lo - target) if side < 0 else (target - b.hi)
                 cost += C.W_SLACK * max(0.0, C.GOOD_SLACK - slack)
             if members:
-                targets.append((s_a, s_b, c_lo, c_hi))
+                targets.append((s_a, s_b, c_lo, c_hi, True))
             prev_d, prev_end = target, max(s_b, 0.0)
         rest = min(max(C.D_REST if rest is None else rest, -lim), lim)
         after = [g for g in zone_groups if g[1] > (prev_end or 0.0)]   # 쉬는 자리도 뒤 곡률 구간 범위 안으로
@@ -367,12 +373,16 @@ class Planner:
             knots.append((prev_end, prev_end + max(l_min(rest - prev_d, v) * C.L_PREF_FACTOR, 10.0), prev_d, rest, None))
         if targets:                                    # 실행 가능 검사: 경로가 구간마다 통로 안
             path = path_from(knots, d_now)
-            for s_a, s_b, c_lo, c_hi in targets:
+            for s_a, s_b, c_lo, c_hi, hard in targets:
                 i0, i1 = int(max(math.ceil(s_a), 0)), int(min(math.floor(s_b), C.HORIZON))
                 if i1 < i0:
                     continue
                 seg = path[i0:i1 + 1]
-                if seg.min() < c_lo - C.ALONG_TOL or seg.max() > c_hi + C.ALONG_TOL:
+                excess = max(c_lo - C.ALONG_TOL - float(seg.min()), float(seg.max()) - c_hi - C.ALONG_TOL, 0.0)
+                if excess > 0.0:
+                    if not hard and C.ZONE_SOFT:      # 곡률 구간(인식 곡률은 잡음이 크다): 실행 불가 대신 벌점
+                        cost += C.W_ZONE * excess
+                        continue
                     self.why = ("outside", s_a, s_b, c_lo, c_hi, round(float(seg.min()), 2), round(float(seg.max()), 2))
                     return None
         return cost, knots
@@ -621,7 +631,11 @@ class Planner:
                 cand = min(max(d_now, lo), hi)
                 if abs(cand - d_now) < h_best:
                     target, h_best = cand, abs(cand - d_now)
-            if target is not None and h_best > 0.03:
+            if target is not None and C.FOLLOW_PREPOS < 1:   # 미리 옮기는 자리를 도로 끝에서 더 떼어 둔다
+                edge = max(lim - C.FOLLOW_PREPOS_EDGE, 0.0)
+                target = min(max(target, -edge), edge)
+                h_best = abs(target - d_now)
+            if target is not None and h_best > 0.03 and C.FOLLOW_PREPOS > 0:
                 moved = self.best(boxes[:keep], d_now, lim_t, v, slope, rest=target)
                 if moved is not None:
                     res = moved
@@ -630,7 +644,11 @@ class Planner:
                 if tr.id == blocker.tid:
                     gap = float(rr[0]) - C.FRONT_X - C.FOLLOW_GAP
                     speed = min(v_cap, C.FOLLOW_MAX, C.OBJ_SPEED + math.sqrt(2 * C.A_FOLLOW * max(gap, 0.0)))
-                    if gap < 0:
+                    if C.FOLLOW_STOP_GO:
+                        # 아주 느리게 기어가며 꺾지 않는다(시뮬레이터가 덜 돌고 인식 방향이 틀어져 잔디로 나갔다):
+                        # 간격이 있으면 FOLLOW_MIN 이상, 없으면 선다(앞차가 6km/h로 멀어지면 곧 다시 간다)
+                        speed = max(speed, C.FOLLOW_MIN) if gap > 0 else 0.0
+                    elif gap < 0:
                         speed = min(speed, C.OBJ_SPEED * 0.5)
                     break
         return res, boxes[:keep], speed, "follow"

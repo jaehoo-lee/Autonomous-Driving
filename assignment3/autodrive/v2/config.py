@@ -42,10 +42,13 @@ KAPPA_LIM = 0.115          # 도로 곡률 구간: 경로 곡률 κ/(1 − κd) 
 KAPPA_BASE = 6.0          # 곡률: 방향각 차이를 보는 길이(m), 삼각 창 폭은 두 배
 CURVE_EDGE_K = 6.0         # 곡선 바깥 도로 끝 여유 = K·(|κ| − CURVE_EDGE_FROM)
 CURVE_EDGE_FROM = 0.02
+ZONE_SOFT = 1              # 곡률 구간을 못 지키는 경로를 버리지 않고 벌점만(인식 곡률·횡위치 잡음에 계획이 통째로 막혔다)
+W_ZONE = 5.0
 ZONE_SPLIT = 8             # 곡률 구간을 이 길이(m)마다 나눈다
 SLOPE_MAX = 0.1            # 첫 전이에 잇는 지금 기울기(tanψ) 상한
+PATH_SLOPE_MAX = 0.0       # 전이 경로 기울기 상한(0: 끔). 인식은 차가 도로와 크게 틀어지면 방향을 놓친다
 CONTINUITY = 1             # 1: 지난 계획의 지금 자리 값에서 다시 짠다(측정과 REANCHOR 넘게 벌어지면 측정값에서)
-REANCHOR = 0.5
+REANCHOR = 1.5          # 계획 연속을 끊고 측정값에서 다시 짜는 차이. 실제 인식은 내 차 근처 d가 느린 곡선에서 1m 틀려 0.5면 매번 다시 짜며 끝으로 밀렸다(6M 32맵 완주 15~19 → 21, v2_log 단계 2)
 FIRST_BUFFER = 1.0         # 첫 전이는 옆 구간 시작보다 이만큼 앞에서 끝낸다
 D_REST = 0.0               # 차량이 없으면 돌아갈 자리(도로 중앙)
 ALONG_TOL = 0.05           # 이미 옆에 있는 차량: 지금 위치가 통로 밖으로 이만큼 넘어도 받아들인다
@@ -57,11 +60,15 @@ MAX_BOXES = 4              # 조합을 다 볼 차량 수(그 너머는 넓은 �
 
 # ---- 계획: 속도 (설계 4.3) ----
 V_MAX = 100.0 / 3.6
-VISIBLE_T = 0.6            # 보이는 거리 > v·VISIBLE_T + VISIBLE_MIN 이어야 한다
+VISIBLE_T = 0.3            # 보이는 거리 > v·VISIBLE_T + VISIBLE_MIN 이어야 한다
 VISIBLE_MIN = 5.0
 A_LAT_CURVE = 0.0          # 곡선 속도 제한 √(a/κ). 0이면 끔(설계 4.3: 비교용 스위치)
 FOLLOW_GAP = 3.0           # 통로가 없을 때 앞 차량 뒷면과 내 앞 범퍼 사이 남길 거리
 FOLLOW_MAX = 40 / 3.6       # 따라가기 속도 상한(경로가 10km/h 기준이라)
+FOLLOW_STOP_GO = 1         # 따라가기: 간격이 있으면 FOLLOW_MIN 이상, 없으면 선다(3~8km/h로 기지 않는다, v07 V_CREEP 15)
+FOLLOW_MIN = 12 / 3.6
+FOLLOW_PREPOS = 1.0          # 0: 따라가며 미리 옮기지 않는다, 0.5: 옮기되 도로 끝에서 FOLLOW_PREPOS_EDGE 떼어, 1: 원래대로
+FOLLOW_PREPOS_EDGE = 0.8
 A_FOLLOW = 20.0            # 따라갈 때 쓰는 감속도
 V_CREEP = 3.0 / 3.6        # 서지 않기 위한 최저 속도(5초 정지 종료 방지)
 STOP_RESCUE_TIME = 3.0
@@ -121,3 +128,56 @@ SAFETY_HALF = 1.38         # 굴려 볼 때 내 차 반폭
 # ---- 실행 ----
 LOG_EVERY = 50
 FALLBACK_SPEED = 20.0
+
+# ---- 상태 추정 (설계 3절). 값은 v07 world.py 설정에서 옮겨 왔다(v07 파일과 독립) ----
+S_RATIO_MIN, S_RATIO_MAX = 0.7, 1.4
+# 내 차 근처(카메라가 못 보는 곳) 중심선: 보이는 첫 자리 s_r에서 기억한 곡률로 거꾸로 적분해 다시 만든다(v2_log 단계 2)
+HIDDEN_FIX = 0             # 1: 아래 방식으로 다시 만든다. 기억 곡률이 틀려(모델 곡률이 직선으로 번짐) 6M 32맵 21 → 16, 끔
+HIDDEN_S_MIN, HIDDEN_S_MAX = 5.0, 9.0   # s_r 범위(가장 가까운 중심점 + HIDDEN_PAD를 이 안으로)
+HIDDEN_PAD = 0.5
+HIDDEN_STEP = 0.5
+HIDDEN_BACK = 8.0          # 내 차 뒤로 이만큼까지 다시 만든다(그 너머는 직선으로 늘인다)
+KMEM_BINS = 128            # 곡률 기억 칸 수(1m 칸, 고리)
+KMEM_OBS = (5.0, 15.0)     # 이 거리에서 본 곡률만 기억한다
+KMEM_ALPHA = 0.3
+KMEM_SMOOTH = 3          # 기억할 곡률: 마디 곡률을 이만큼 평균   # 도로 기준 적분 ds/(v·dt)의 범위(인식이 튈 때 막는다)
+TRACK_GATE = 4.0           # 기억한 차량 구간과 이만큼 안에서 겹치면 같은 차량
+TRACK_LOST_TIME = 0.5      # 화각 안에 있어야 하는데 이만큼 안 보이면 지운다
+TAN_HALF_FOV = 0.8390996   # tan 40°
+VEH_MAX_SPAN = 3.4
+VEH_MIN_SPAN = 0.5
+TRACK_JUMP = 3.0
+TRACK_JUMP_ACCEPT = 10
+HEIGHT_RANGE = (4.0, 35.0)
+MOTO_SPAN = 1.3
+CAR_SPAN = 2.15
+CAR_HEIGHT = 2.6
+# 차종별 뒷면~앞면 길이 상한(명세 7.1 × 1.05). 큰 차는 높이로 나눈다: 트럭 3.1·버스 3.2m(길이 ≤ 9.45) / 트레일러 3.8m(12.6)
+LENGTH_MOTO, LENGTH_CAR, LENGTH_BIG, LENGTH_TRAILER = 2.3, 4.9, 9.5, 12.6
+TRAILER_HEIGHT = 3.45      # 잰 높이가 이 이상이면 트레일러. 높이를 모르면 트레일러로 본다
+LENGTH_FROM_BACK = 1       # 1: 앞면 = 뒷면 + 길이(뒷면 = 접점 − 오버행). 0: v07처럼 앞면 = 접점 + 길이
+OVERHANG_MOTO, OVERHANG_CAR, OVERHANG_BIG = 0.3, 0.8, 2.5
+WIDTH_MOTO, WIDTH_CAR, WIDTH_BIG = 0.85, 2.05, 2.65
+LONG_MARGIN = 1.2          # 지울 때: 차량 앞면이 내 뒤 범퍼보다 이만큼 뒤로 가면
+CAM_X = 1.2
+STOPPED_SPEED = 0.3
+# 오토바이 예측
+MOTO_FIT_T = 1.0           # 횡속도: 최근 이만큼의 관측 횡중심을 직선 회귀
+MOTO_FIT_MIN = 10          # 관측 수가 이보다 적으면 횡속도 0
+MOTO_VD_DEAD = 0.4         # m/s, 이보다 작은 횡속도는 0(흔들림·잡음)
+MOTO_VD_MAX = 2.7
+MOTO_WOBBLE = 0.1          # 예측 횡범위에 더하는 몫(양쪽)
+MOTO_GROW = 0.4            # 못 본 시간(age) 1초마다 양쪽으로 넓히는 양(m)
+MOTO_GROW_MAX = 1.2
+MOTO_SUDDEN = 0.2          # 반대 차로 쪽으로 1초에 이만큼(기습 변경 몫, 설계 3.2)
+MOTO_SUDDEN_MAX = 0.6
+MOTO_TARGET_PAD = 0.2      # 변경 목표 차로 중심을 넘어 이만큼까지만 간다고 본다
+CAR_BULGE = 1              # 곡선에서 차체 끝 튀어나옴을 예측 횡범위에 더한다
+# 신호 (v07 world.py)
+STOP_WIDTH = 0.7           # 정지선 띠 폭: 인식은 가까운 끝, 위반 판정은 띠 가운데
+STOP_LINE_CONFIRM = 2
+PANEL_TO_LINE_MAX = 18.0
+RED_MEMORY = 1.5
+GREEN_CONFIRM = 3
+SIGNAL_GREEN_DELAY = 4.0
+V_NO_ROAD = 25 / 3.6       # 도로를 잃었을 때 속도 상한(v07과 같음)

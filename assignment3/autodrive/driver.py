@@ -21,6 +21,14 @@ def load_model(device="auto"):
     return SegModel(WEIGHTS, device=device)
 
 
+def make_driver(model):
+    """config.PIPELINE에 따라 v07 또는 v2 Driver를 만든다(둘 다 step(rgb, speed_kmh, steering_deg, t) → (조향, 속도))."""
+    if C.PIPELINE == "v2":
+        from .v2.driver import Driver as DriverV2
+        return DriverV2(model)
+    return Driver(model)
+
+
 def ego_motion(speed, steering_deg, dt):
     """지난 프레임 이후 내 차 움직임 (앞 dx, 오른쪽 dy, 회전 dpsi 오른쪽 +). 자전거 모형에 부족 조향 보정."""
     delta = steering_deg / C.STEER_COMMAND_MAX * C.STEER_LIMIT_RAD
