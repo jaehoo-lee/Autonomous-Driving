@@ -1,5 +1,7 @@
-# 자율주행 코드에 필요한 라이브러리를 pip 형식으로 적으세요. launch.py가 실행 전에 설치합니다.
-# 예) opencv-python==4.11.0.86
-#     ultralytics
-#     --extra-index-url https://download.pytorch.org/whl/cu128
+# 자율주행 코드에 필요한 라이브러리. launch.py가 실행 전에 설치합니다.
+# SegNet(autodrive/perception/segnet.py)에 PyTorch가 필요하다.
+# 채점 서버 GPU RTX 5070 Ti(Blackwell)는 CUDA 12.8 이상용 PyTorch가 필요하다.
+# 2026-12-11 서버 점검 제출로 이 세 줄이 설치되고 GPU에서 SegNet이 도는 것을 확인했다.
+--extra-index-url https://download.pytorch.org/whl/cu128
 numpy
+torch==2.10.0

@@ -130,13 +130,16 @@ def pick_device():
 class SegModel:
     """주행 중 추론용 래퍼. 첫 출력 전에 생성해 워밍업까지 끝낸다."""
 
-    def __init__(self, weights_path, device="auto", half=True, warmup=20, fuse=True, cuda_graph=True):
+    def __init__(self, weights_path, device="auto", half=True, warmup=20, fuse=True, cuda_graph=True, benchmark=True):
         if device == "auto":
             device = pick_device()
         self.device = torch.device(device)
         self._graph = None
         if self.device.type == "cuda":
-            torch.backends.cudnn.benchmark = True  # 입력 크기가 고정이라 가장 빠른 커널을 한 번 고른다
+            # 입력 크기가 고정이라 가장 빠른 커널을 한 번 고른다. 고른 커널이 프로세스마다 달라 결과가 조금씩 달라지므로
+            # 평가 도구는 benchmark=False로 같은 입력에 같은 결과를 얻는다
+            torch.backends.cudnn.benchmark = benchmark
+            torch.backends.cudnn.deterministic = not benchmark
         checkpoint = torch.load(str(weights_path), map_location="cpu", weights_only=True)
         if tuple(checkpoint["classes"]) != CLASSES:
             raise ValueError("가중치의 클래스 순서가 코드와 다릅니다")

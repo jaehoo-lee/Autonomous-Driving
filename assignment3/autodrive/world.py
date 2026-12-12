@@ -1,0 +1,292 @@
+"""③ World Model: 주행 거리(odometry), 차량 추적, 신호 기억 (전략 4.4절).
+
+차량은 옆을 지날 때 화면에서 사라진다. 그래서 차량을 '주행 거리 s 위의 구간'으로 기억하고,
+보이지 않는 동안은 기준 속도(6km/h)로 앞으로 간다고 예측한다(오토바이도 평균은 6km/h, spec 7.2절).
+내 뒤 범퍼가 차량 앞면을 지나면 지운다. s는 도로 중심선을 따라 잰 거리라 곡선에서도 앞뒤 관계가 맞다.
+길이는 옆면이 잘 안 보여 직접 재면 조각·먼 거리 오차로 부풀었다(6.7m 트럭이 12.6m). 폭·높이로 차종을 가려
+그 차종의 길이 상한을 쓴다.
+"""
+import math
+from dataclasses import dataclass, field
+from typing import List, Optional
+
+from . import config as C
+
+
+def vehicle_class(span, height):
+    """보인 횡범위(폭)와 높이로 가린 차종: 'moto', 'car', 'big'. 모르면 큰 쪽으로 가정한다."""
+    if span is not None and span < C.MOTO_SPAN:
+        return "moto"
+    if height is None:
+        return "car" if span is not None and span < C.CAR_SPAN else "big"
+    return "car" if height < C.CAR_HEIGHT else "big"
+
+
+LENGTH = {"moto": C.LENGTH_MOTO, "car": C.LENGTH_CAR, "big": C.LENGTH_BIG}
+OVERHANG = {"moto": C.OVERHANG_MOTO, "car": C.OVERHANG_CAR, "big": C.OVERHANG_BIG}
+WIDTH = {"moto": C.WIDTH_MOTO, "car": C.WIDTH_CAR, "big": C.WIDTH_BIG}
+
+
+@dataclass
+class Track:
+    track_id: int
+    s_rear: float             # 차량 뒷면의 주행 거리 좌표
+    d_min: float              # 도로 중심선 기준 횡범위
+    d_max: float
+    last_seen: float
+    seen: int = 1
+    spans: list = field(default_factory=list)   # 최근 전체 관측의 횡범위
+    heights: list = field(default_factory=list) # 잰 높이들(최근 것)
+    jumps: int = 0                              # 기억과 크게 다른 관측이 연속으로 온 횟수
+    age: float = 0.0                            # 마지막으로 본 뒤 지난 시간
+    moto_count: int = 0                         # 횡범위가 오토바이만큼 좁게 보인 전체 관측 수
+    # 관측 횡중심의 기울기로 횡속도를 예측해 보니 오히려 나빠졌다(16맵 충돌 5 → 12, 2026-12-12): 쓰지 않는다
+
+    @property
+    def span(self):
+        return sorted(self.spans)[len(self.spans) // 2] if self.spans else None
+
+    @property
+    def kind(self):
+        return vehicle_class(self.span, self.height)
+
+    @property
+    def height(self):
+        """잰 높이의 중앙값. 최댓값을 쓰면 뒤 차량이 위로 겹쳐 보인 한 프레임에 오토바이가 영영 큰 차가 됐다
+        (2026-12-12: 바로 앞 오토바이를 큰 차로 보고 '이미 옆'이라 계획에서 빠져 추돌 4건)."""
+        return sorted(self.heights)[len(self.heights) // 2] if self.heights else None
+
+    @property
+    def length(self):
+        return LENGTH[self.kind]
+
+    @property
+    def s_back(self):
+        """차량 뒷면(뒤 오버행 포함)의 주행 거리 좌표. s_rear는 바닥 접점(뒷바퀴)이다."""
+        return self.s_rear - OVERHANG[self.kind]
+
+    @property
+    def s_front(self):
+        return self.s_rear + self.length
+
+    @property
+    def side(self):
+        return 1 if (self.d_min + self.d_max) > 0 else -1
+
+    def box(self, d_ego=0.0):
+        """충돌 직사각형의 횡범위 (d 왼쪽, d 오른쪽). 화면에 보이는 모양은 충돌 박스보다 좁다
+        (정답 비교 2026-12-12: 오토바이 -0.5m, 승용차 -0.4m). 보인 범위가 차종 폭보다 좁으면 넓힌다.
+        오토바이·승용차는 뒷면 전체가 보여 가운데 기준으로, 큰 차는 조각만 보이는 일이 많아(보통 내 쪽 옆면)
+        내 쪽 경계는 두고 먼 쪽으로 넓힌다(2026-12-12 seed 6000048: 버스 조각을 가운데로 넓혀 길이 막혔다)."""
+        lo, hi = self.d_min, self.d_max
+        extra = max(0.0, WIDTH[self.kind] - (hi - lo))
+        center = (lo + hi) / 2
+        if self.kind == "big" and center > d_ego + 0.5:
+            hi += extra
+        elif self.kind == "big" and center < d_ego - 0.5:
+            lo -= extra
+        else:
+            lo, hi = lo - extra / 2, hi + extra / 2
+        if self.kind == "moto":     # 안 보이는 동안 차로를 바꿀 수 있다: 본 지 오래될수록 넓게 잡는다
+            grow = min(C.MOTO_GROWTH * self.age, C.MOTO_GROWTH_MAX)
+            lo, hi = lo - grow, hi + grow
+        return lo, hi
+
+
+class World:
+    def __init__(self):
+        self.s = 0.0
+        self.t: Optional[float] = None
+        self.dt = 0.0
+        self.speed = 0.0
+        self.tracks: List[Track] = []
+        self._next_id = 0
+        self.red_last = -math.inf
+        self.red_state = False                    # 빨간불 상태(초록 확인 또는 오래 못 볼 때까지 유지)
+        self.green_count = 0
+        self.stop_s: Optional[float] = None       # 확인한 정지선(가까운 끝)의 주행 거리 좌표
+        self.panel_line_s: Optional[float] = None # 패널 크기로 어림한 정지선 위치(가장 가까운 경우)
+        self._line_candidate = None               # (s, 연속 횟수)
+        self.red_wait = 0.0                       # 빨간불에 서 있은 시간
+        self.trigger_t: Optional[float] = None    # 확인한 정지선 15m 안에 처음 든 시각(신호가 초록으로 바뀌는 기준)
+        self.stopped_time = 0.0                   # 이유와 상관없이 서 있은 시간(5초면 실격, spec 9.4절)
+
+    @property
+    def light_red(self):
+        return self.red_state
+
+    def update(self, t, speed, scene):
+        self.dt = 0.0 if self.t is None else min(max(t - self.t, 0.0), 0.2)
+        self.t = t
+        self.speed = speed
+        self.s += speed * self.dt
+        self.stopped_time = self.stopped_time + self.dt if speed < C.STOPPED_SPEED else 0.0
+        for track in self.tracks:
+            track.s_rear += C.OBJ_SPEED * self.dt
+            track.age = t - track.last_seen
+        self._associate(scene.vehicles, t)
+        self._prune(t, scene.road)
+        self._signal(scene.signal, t)
+
+    # ---------- 차량 ----------
+    @staticmethod
+    def _full(vehicle):
+        """차량 전체가 화면 안에 있고 횡범위가 차량 한 대 크기다(뒷면 위치와 횡범위를 믿을 수 있다).
+        너무 좁은 덩어리(차량 일부, 바퀴 사이로 보인 차체 밑면 등)는 믿지 않는다."""
+        span = vehicle.d_max - vehicle.d_min
+        return not (vehicle.touches_side or vehicle.touches_bottom) and C.VEH_MIN_SPAN <= span < C.VEH_MAX_SPAN
+
+    def _associate(self, vehicles, t):
+        """검출을 기억한 차량에 묶는다. 한 차량이 여러 덩어리로 보여도 같은 차량으로 합친다
+        (도로 단면마다 차량은 최대 1대다, spec 7.2절)."""
+        assigned, unmatched = {}, []
+        for vehicle in sorted(vehicles, key=lambda v: v.s_near):
+            s_near, s_far = self.s + vehicle.s_near, self.s + vehicle.s_far
+            best, best_gap = None, C.TRACK_GATE
+            full = self._full(vehicle)
+            for track in self.tracks:
+                gap = max(0.0, track.s_rear - s_far, s_near - track.s_front)
+                # C.TRACK_LATERAL_GATE: 전체가 보인 덩어리는 옆으로도 가까워야 같은 차량이다. s만 보면 옆 차로의 다른
+                # 물체가 틀린 기억을 계속 '봤다'로 살려 둘 수 있다(seed 8000012). 실험, 128맵 합계는 나아지지 않음
+                if full and C.TRACK_LATERAL_GATE > 0 and track.seen > 5:
+                    lateral = max(0.0, track.d_min - vehicle.d_max, vehicle.d_min - track.d_max)
+                    if lateral > C.TRACK_LATERAL_GATE:
+                        continue
+                if gap < best_gap:
+                    best, best_gap = track, gap
+            if best is None:
+                unmatched.append(vehicle)
+            else:
+                assigned.setdefault(best.track_id, []).append(vehicle)
+        for track in self.tracks:
+            if track.track_id in assigned:
+                self._update(track, assigned[track.track_id], t)
+        groups = []
+        for vehicle in unmatched:                      # 새 차량: 가까운 덩어리끼리 묶는다
+            if groups and vehicle.s_near - groups[-1][-1].s_far < C.TRACK_GATE:
+                groups[-1].append(vehicle)
+            else:
+                groups.append([vehicle])
+        for group in groups:
+            full = [v for v in group if self._full(v)]
+            if not full or min(v.s_near for v in full) < 3.0:
+                continue                               # 전체가 보일 때만 새로 기억한다
+            track = Track(self._next_id, self.s + min(v.s_near for v in full),
+                          min(v.d_min for v in full), max(v.d_max for v in full), t, seen=0)
+            track.spans = [track.d_max - track.d_min]
+            self._next_id += 1
+            self._update(track, group, t)
+            self.tracks.append(track)
+
+    def _update(self, track, group, t):
+        track.seen += 1
+        track.last_seen = t
+        if any(v.touches_side or v.touches_bottom for v in group):
+            return              # 일부가 화면 밖이다: 조각들의 위치·횡범위·높이는 믿지 않는다
+        for v in group:
+            if v.height is not None and C.HEIGHT_RANGE[0] <= v.s_near - C.CAM_X <= C.HEIGHT_RANGE[1]:
+                track.heights = (track.heights + [v.height])[-15:]
+        full = [v for v in group if self._full(v)]
+        if full and track.seen > 5 and C.TRACK_PIECE_FILTER:
+            # C.TRACK_PIECE_FILTER: 같은 s에 묶였어도 기억한 횡범위에서 1m 넘게 떨어진 조각은 합치지 않는다
+            # (합치면 폭 7m 트럭이 되어 길을 막았다, seed 7000017). 실험, 128맵 합계는 나아지지 않음
+            near = [v for v in full if v.d_min < track.d_max + 1.0 and v.d_max > track.d_min - 1.0]
+            full = near or full
+        if not full:
+            return
+        s_rear = self.s + min(v.s_near for v in full)
+        if track.seen > 5 and abs(s_rear - track.s_rear) > C.TRACK_JUMP:
+            track.jumps += 1
+            if track.jumps < C.TRACK_JUMP_ACCEPT:
+                return          # 차량은 순간 이동하지 않는다: 잘못 묶인 조각
+            # 계속 같은 말을 하면 기억이 틀렸다(2026-12-12 seed 6000045: 앞 트럭을 옆에 있다고 기억해 8초 갇힘)
+        track.jumps = 0
+        track.s_rear = s_rear
+        track.d_min = min(v.d_min for v in full)
+        track.d_max = max(v.d_max for v in full)
+        track.spans = (track.spans + [track.d_max - track.d_min])[-5:]
+        if track.d_max - track.d_min < C.MOTO_SPAN:
+            track.moto_count += 1
+
+    def _should_see(self, track, road):
+        """카메라 화각(좌우 40°)의 0.8 안에 있어야 하는 위치인가. 기본(v04)은 도로 좌표 s, d로 따진다.
+        급커브에서는 커브 너머 차량이 화각 밖인데도 '보여야 한다'가 되어 기억이 지워질 수 있다(seed 7000017).
+        C.TRACK_FOV_ROAD: 뒷면 가운데를 도로 모델로 차체 좌표로 바꿔 따진다(실험, 128맵 합계는 나아지지 않음)."""
+        s = track.s_rear - self.s
+        if s - C.CAM_X < 3.0:
+            return False
+        if not C.TRACK_FOV_ROAD:
+            d_ego = road.offset
+            lateral = 0.0 if track.d_min <= d_ego <= track.d_max else min(abs(track.d_min - d_ego), abs(track.d_max - d_ego))
+            return lateral < 0.8 * (s - C.CAM_X) * C.TAN_HALF_FOV
+        x, y = road.point(s, (track.d_min + track.d_max) / 2)
+        x_cam = x - C.CAM_X
+        return x_cam >= 3.0 and abs(y) < 0.8 * x_cam * C.TAN_HALF_FOV
+
+    def _prune(self, t, road):
+        rear_bumper = self.s + C.REAR_X
+        kept = []
+        for track in sorted(self.tracks, key=lambda tr: tr.s_rear):
+            if track.s_front + C.LONG_MARGIN < rear_bumper:
+                continue                                    # 지나갔다
+            if t - track.last_seen > C.TRACK_LOST_TIME and self._should_see(track, road):
+                continue                                    # 보여야 하는데 안 보인다(오검출이었거나 놓침)
+            if kept and track.s_rear < kept[-1].s_front:     # 같은 차량이 둘로 기억됐다: 더 많이 본 쪽으로 합친다
+                other = kept[-1]
+                keep = track if track.seen > other.seen else other
+                lateral = max(0.0, track.d_min - other.d_max, other.d_min - track.d_max)
+                if C.TRACK_LATERAL_GATE > 0 and lateral > C.TRACK_LATERAL_GATE:
+                    # 옆으로 떨어졌다: 한쪽은 틀린 기억이다. 최근에 본 쪽만 남기고 섞지 않는다
+                    kept[-1] = track if track.last_seen > other.last_seen else other
+                    continue
+                keep.s_rear = min(other.s_rear, track.s_rear)
+                keep.heights = (other.heights + track.heights)[-15:]
+                kept[-1] = keep
+                continue
+            kept.append(track)
+        self.tracks = kept
+
+    # ---------- 신호 ----------
+    def _signal(self, view, t):
+        if view.red:
+            self.red_last = t
+            self.red_state = True
+            self.green_count = 0
+            distance = view.panel_distance()
+            self.panel_line_s = self.s + C.CAM_X + distance - C.PANEL_TO_LINE_MAX
+        elif view.green:
+            self.green_count += 1
+            if self.green_count >= C.GREEN_CONFIRM:
+                self.red_state = False
+        else:
+            self.green_count = 0
+        if (self.red_state and self.stop_s is not None and self.trigger_t is None
+                and self.stop_s - (self.s + C.FRONT_X) <= C.SIGNAL_TRIGGER_DISTANCE):
+            self.trigger_t = t      # 신호는 앞 범퍼가 정지선 15m 안에 든 뒤 3초에 초록이 된다(spec 8절)
+        if self.red_state and t - self.red_last > C.RED_MEMORY:
+            # 패널을 놓쳤다. 정지선 가까이에서는 옆 트럭이 패널을 가린 것일 수 있다: 초록이 될 시각까지 기다린다
+            # (2026-12-12 seed 6000006, 6000027: 가려진 1.5초 뒤 출발해 신호 위반)
+            if self.trigger_t is None or t >= self.trigger_t + C.SIGNAL_GREEN_DELAY:
+                self.red_state = False
+        if view.stop_line_s is not None:
+            s_line = self.s + view.stop_line_s
+            previous = self._line_candidate
+            count = previous[1] + 1 if previous and abs(previous[0] - s_line) < 1.5 else 1
+            self._line_candidate = (s_line, count)
+            if count >= C.STOP_LINE_CONFIRM and (self.light_red or view.red):
+                self.stop_s = s_line
+        else:
+            self._line_candidate = None
+        if self.stop_s is not None and self.s + C.FRONT_X > self.stop_s + 3.0:
+            self.stop_s = None                              # 정지선을 지났다
+            self.trigger_t = None
+        if not self.light_red:
+            self.panel_line_s = None
+            self.red_wait = 0.0
+        elif self.speed < 0.5:
+            self.red_wait += self.dt                        # 빨간불에 서 있은 시간(다가가는 동안은 유지)
+
+    def stop_distance(self):
+        """앞 범퍼에서 정지선까지(m). 확인한 정지선이 없으면 패널로 어림한 가장 가까운 값. 모르면 None."""
+        line = self.stop_s if self.stop_s is not None else self.panel_line_s
+        return None if line is None else line - (self.s + C.FRONT_X)
