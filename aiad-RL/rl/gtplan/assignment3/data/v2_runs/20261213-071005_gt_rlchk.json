@@ -1,0 +1,1711 @@
+{
+ "overrides": [],
+ "rows": [
+  {
+   "seed": 6000000,
+   "half_width": 4.63,
+   "weather": "cloudy",
+   "end": "finished",
+   "lap": 41.68,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.82,
+    "corridor10": 0.072,
+    "signal_blocked": 0.064,
+    "corridor25": 0.02,
+    "corridor85": 0.011,
+    "corridor40": 0.005,
+    "corridor55": 0.004,
+    "corridor70": 0.003
+   },
+   "lost_by": {
+    "max": 1.1,
+    "corridor85": 0.04,
+    "signal": 2.39,
+    "corridor70": 0.02,
+    "corridor55": 0.06,
+    "corridor40": 0.12,
+    "corridor25": 0.62,
+    "corridor10": 2.66,
+    "corridor55_tight": 0.05
+   },
+   "why_by": {
+    "corridor10:outside": 0.072,
+    "signal:empty": 0.063,
+    "signal:outside": 0.001
+   },
+   "track_p95": 0.424,
+   "track_p95_curve": 0.519,
+   "track_in_curve": 0.113,
+   "track_max": 1.14,
+   "ms_mean": 1.143,
+   "ms_p99": 3.048,
+   "ms_max": 3.25,
+   "wall": 4.6
+  },
+  {
+   "seed": 6000001,
+   "half_width": 4.35,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 43.36,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.649,
+    "corridor85": 0.104,
+    "corridor70": 0.088,
+    "signal_blocked": 0.06,
+    "corridor10": 0.044,
+    "corridor55": 0.037,
+    "corridor25": 0.012,
+    "corridor40": 0.004
+   },
+   "lost_by": {
+    "max": 1.65,
+    "corridor85": 0.79,
+    "corridor70": 1.2,
+    "corridor55": 0.65,
+    "signal": 2.37,
+    "corridor10": 1.69,
+    "corridor25": 0.41,
+    "corridor40": 0.11,
+    "follow": 0.02
+   },
+   "why_by": {
+    "signal:empty": 0.06,
+    "corridor10:outside": 0.044,
+    "follow:outside": 0.001,
+    "signal:outside": 0.0
+   },
+   "track_p95": 0.633,
+   "track_p95_curve": 1.168,
+   "track_in_curve": -0.226,
+   "track_max": 1.36,
+   "ms_mean": 1.213,
+   "ms_p99": 3.008,
+   "ms_max": 4.66,
+   "wall": 5.0
+  },
+  {
+   "seed": 6000002,
+   "half_width": 4.52,
+   "weather": "night",
+   "end": "finished",
+   "lap": 45.64,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.672,
+    "corridor10": 0.099,
+    "corridor85": 0.088,
+    "corridor25": 0.073,
+    "signal_blocked": 0.057,
+    "corridor40": 0.006,
+    "corridor55": 0.003,
+    "corridor55_tight": 0.001
+   },
+   "lost_by": {
+    "max": 1.08,
+    "corridor85": 0.57,
+    "corridor70": 0.0,
+    "corridor55": 0.03,
+    "corridor40": 0.14,
+    "corridor10": 3.99,
+    "corridor25": 2.54,
+    "corridor55_tight": 0.05,
+    "signal": 2.38
+   },
+   "why_by": {
+    "corridor10:outside": 0.057,
+    "signal:outside": 0.057,
+    "corridor10:between": 0.042
+   },
+   "track_p95": 0.48,
+   "track_p95_curve": 0.784,
+   "track_in_curve": -0.037,
+   "track_max": 0.95,
+   "ms_mean": 1.174,
+   "ms_p99": 3.075,
+   "ms_max": 3.52,
+   "wall": 4.9
+  },
+  {
+   "seed": 6000003,
+   "half_width": 3.83,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 179.84,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 2,
+   "violations": 0,
+   "first_off": null,
+   "events": [
+    {
+     "kind": "collision",
+     "t": 20.1,
+     "s": 236.6,
+     "v": 29,
+     "d": 0.69,
+     "psi": -4.2,
+     "reason": "max",
+     "why": null,
+     "cmd": [
+      13.1,
+      31.2
+     ],
+     "vehicle": {
+      "kind": "suv",
+      "rel": [
+       2.4,
+       7.1
+      ],
+      "lat": [
+       -2.82,
+       -0.82
+      ],
+      "dlat": 0.0,
+      "side": 1,
+      "prev_side": 1
+     },
+     "hit_id": "obstacle_6:0",
+     "boxes": [
+      {
+       "tid": 6,
+       "s": [
+        0.0,
+        11.1
+       ],
+       "block": [
+        -4.94,
+        1.12
+       ]
+      },
+      {
+       "tid": 7,
+       "s": [
+        32.8,
+        45.0
+       ],
+       "block": [
+        -0.8,
+        4.69
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "collision",
+     "t": 25.4,
+     "s": 341.5,
+     "v": 40,
+     "d": -0.65,
+     "psi": 9.5,
+     "reason": "max",
+     "why": null,
+     "cmd": [
+      -22.8,
+      41.0
+     ],
+     "vehicle": {
+      "kind": "suv",
+      "rel": [
+       2.3,
+       6.8
+      ],
+      "lat": [
+       1.07,
+       3.04
+      ],
+      "dlat": 0.0,
+      "side": -1,
+      "prev_side": -1
+     },
+     "hit_id": "obstacle_9:0",
+     "boxes": [
+      {
+       "tid": 9,
+       "s": [
+        0.0,
+        10.8
+       ],
+       "block": [
+        -0.95,
+        5.3
+       ]
+      },
+      {
+       "tid": 10,
+       "s": [
+        32.5,
+        45.0
+       ],
+       "block": [
+        -4.66,
+        0.96
+       ]
+      }
+     ]
+    }
+   ],
+   "speed_by": {
+    "max": 0.639,
+    "corridor55": 0.115,
+    "corridor85": 0.073,
+    "corridor25": 0.069,
+    "corridor70": 0.046,
+    "corridor10": 0.026,
+    "corridor40": 0.014,
+    "follow": 0.013
+   },
+   "lost_by": {
+    "corridor55": 17.74,
+    "corridor70": 7.75,
+    "corridor85": 12.17,
+    "max": 90.69,
+    "corridor25": 9.13,
+    "corridor10": 4.1,
+    "corridor25_tight": 0.46,
+    "corridor40": 1.79,
+    "signal": 0.04,
+    "follow": 2.31,
+    "corridor10_tight": 0.15
+   },
+   "why_by": {
+    "corridor10:empty": 0.026,
+    "follow:along": 0.008,
+    "follow:outside": 0.005,
+    "corridor10:outside": 0.001,
+    "signal:empty": 0.0
+   },
+   "track_p95": 0.517,
+   "track_p95_curve": 0.533,
+   "track_in_curve": 0.147,
+   "track_max": 0.96,
+   "ms_mean": 1.146,
+   "ms_p99": 2.535,
+   "ms_max": 4.86,
+   "wall": 17.5
+  },
+  {
+   "seed": 6000004,
+   "half_width": 4.01,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 41.64,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.83,
+    "signal_blocked": 0.063,
+    "corridor10": 0.032,
+    "corridor25": 0.017,
+    "corridor55_tight": 0.013,
+    "follow": 0.012,
+    "corridor70": 0.009,
+    "corridor85": 0.008
+   },
+   "lost_by": {
+    "max": 1.48,
+    "corridor85": 0.08,
+    "corridor55": 0.06,
+    "corridor70": 0.12,
+    "corridor55_tight": 0.38,
+    "corridor40": 0.12,
+    "corridor25": 0.5,
+    "corridor10": 1.14,
+    "follow": 0.47,
+    "signal": 2.38,
+    "corridor40_tight": 0.04,
+    "corridor25_tight": 0.06
+   },
+   "why_by": {
+    "signal:outside": 0.063,
+    "corridor10:outside": 0.032,
+    "follow:outside": 0.012
+   },
+   "track_p95": 0.377,
+   "track_p95_curve": 0.517,
+   "track_in_curve": 0.094,
+   "track_max": 0.73,
+   "ms_mean": 1.102,
+   "ms_p99": 4.572,
+   "ms_max": 4.87,
+   "wall": 4.4
+  },
+  {
+   "seed": 6000005,
+   "half_width": 4.82,
+   "weather": "clear",
+   "end": "finished",
+   "lap": 39.58,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.882,
+    "signal_blocked": 0.066,
+    "corridor40": 0.014,
+    "corridor25": 0.013,
+    "corridor70": 0.009,
+    "corridor55": 0.008,
+    "corridor85": 0.006,
+    "corridor10": 0.001
+   },
+   "lost_by": {
+    "max": 1.51,
+    "corridor85": 0.02,
+    "corridor70": 0.11,
+    "corridor55": 0.14,
+    "corridor40": 0.34,
+    "signal": 2.38,
+    "corridor25": 0.37,
+    "corridor10": 0.01,
+    "corridor55_tight": 0.01
+   },
+   "why_by": {
+    "signal:outside": 0.066,
+    "corridor10:outside": 0.001
+   },
+   "track_p95": 0.445,
+   "track_p95_curve": 0.608,
+   "track_in_curve": 0.042,
+   "track_max": 1.07,
+   "ms_mean": 1.03,
+   "ms_p99": 2.712,
+   "ms_max": 3.39,
+   "wall": 4.2
+  },
+  {
+   "seed": 6000006,
+   "half_width": 4.74,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 55.42,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.59,
+    "corridor10": 0.201,
+    "follow": 0.052,
+    "signal_blocked": 0.047,
+    "corridor70": 0.033,
+    "corridor25": 0.024,
+    "corridor85": 0.022,
+    "corridor10_tight": 0.019
+   },
+   "lost_by": {
+    "max": 3.09,
+    "corridor40": 0.08,
+    "corridor55": 0.02,
+    "corridor10": 9.79,
+    "corridor55_tight": 0.19,
+    "follow": 2.34,
+    "corridor40_tight": 0.01,
+    "corridor85": 0.23,
+    "corridor70": 0.58,
+    "corridor10_tight": 0.97,
+    "corridor25": 0.88,
+    "signal": 2.38
+   },
+   "why_by": {
+    "corridor10:outside": 0.185,
+    "signal:outside": 0.047,
+    "corridor10:empty": 0.035,
+    "follow:outside": 0.034,
+    "follow:between": 0.019
+   },
+   "track_p95": 0.516,
+   "track_p95_curve": 0.422,
+   "track_in_curve": 0.044,
+   "track_max": 0.88,
+   "ms_mean": 1.523,
+   "ms_p99": 4.456,
+   "ms_max": 4.74,
+   "wall": 6.9
+  },
+  {
+   "seed": 6000007,
+   "half_width": 4.84,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 54.120000000000005,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.598,
+    "corridor10": 0.209,
+    "signal_blocked": 0.048,
+    "corridor55": 0.043,
+    "corridor25": 0.043,
+    "corridor70": 0.017,
+    "corridor85": 0.017,
+    "corridor40": 0.01
+   },
+   "lost_by": {
+    "corridor55": 1.2,
+    "corridor70": 0.38,
+    "corridor10": 9.85,
+    "corridor85": 0.34,
+    "corridor10_tight": 0.34,
+    "corridor25_tight": 0.05,
+    "corridor40_tight": 0.07,
+    "corridor55_tight": 0.23,
+    "max": 2.22,
+    "corridor40": 0.26,
+    "corridor25": 1.78,
+    "signal": 2.37
+   },
+   "why_by": {
+    "corridor10:outside": 0.16,
+    "signal:outside": 0.048,
+    "corridor10:empty": 0.03,
+    "corridor10:between": 0.027
+   },
+   "track_p95": 0.487,
+   "track_p95_curve": 0.522,
+   "track_in_curve": -0.035,
+   "track_max": 0.93,
+   "ms_mean": 1.497,
+   "ms_p99": 3.492,
+   "ms_max": 4.21,
+   "wall": 6.8
+  },
+  {
+   "seed": 6000008,
+   "half_width": 3.64,
+   "weather": "cloudy",
+   "end": "finished",
+   "lap": 42.72,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.742,
+    "corridor40": 0.127,
+    "signal_blocked": 0.062,
+    "corridor55": 0.017,
+    "corridor25": 0.015,
+    "corridor10": 0.014,
+    "corridor85": 0.013,
+    "corridor70": 0.011
+   },
+   "lost_by": {
+    "max": 1.15,
+    "corridor70": 0.15,
+    "corridor85": 0.1,
+    "corridor55": 0.32,
+    "corridor25": 0.43,
+    "corridor40": 3.28,
+    "corridor10": 0.47,
+    "signal": 2.39
+   },
+   "why_by": {
+    "signal:outside": 0.062,
+    "corridor10:outside": 0.014
+   },
+   "track_p95": 0.373,
+   "track_p95_curve": 0.699,
+   "track_in_curve": 0.026,
+   "track_max": 1.11,
+   "ms_mean": 1.105,
+   "ms_p99": 2.906,
+   "ms_max": 3.1,
+   "wall": 4.5
+  },
+  {
+   "seed": 6000009,
+   "half_width": 4.17,
+   "weather": "night",
+   "end": "finished",
+   "lap": 46.980000000000004,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.739,
+    "corridor10": 0.112,
+    "signal_blocked": 0.056,
+    "corridor25": 0.029,
+    "corridor85": 0.024,
+    "corridor70": 0.015,
+    "corridor55": 0.008,
+    "corridor55_tight": 0.007
+   },
+   "lost_by": {
+    "max": 3.0,
+    "corridor85": 0.41,
+    "corridor70": 0.38,
+    "corridor55": 0.16,
+    "corridor10": 4.61,
+    "corridor25": 0.99,
+    "corridor55_tight": 0.2,
+    "corridor40": 0.12,
+    "corridor40_tight": 0.01,
+    "follow": 0.11,
+    "signal": 2.39
+   },
+   "why_by": {
+    "corridor10:outside": 0.112,
+    "signal:outside": 0.056,
+    "follow:outside": 0.004
+   },
+   "track_p95": 0.552,
+   "track_p95_curve": 0.897,
+   "track_in_curve": -0.098,
+   "track_max": 1.06,
+   "ms_mean": 1.26,
+   "ms_p99": 3.194,
+   "ms_max": 4.83,
+   "wall": 5.3
+  },
+  {
+   "seed": 6000010,
+   "half_width": 4.37,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 40.4,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.845,
+    "signal_blocked": 0.05,
+    "corridor10": 0.038,
+    "corridor25": 0.017,
+    "signal": 0.016,
+    "corridor55": 0.009,
+    "corridor85": 0.008,
+    "corridor70": 0.006
+   },
+   "lost_by": {
+    "max": 1.22,
+    "corridor85": 0.03,
+    "signal": 2.32,
+    "corridor70": 0.07,
+    "corridor55": 0.14,
+    "corridor40": 0.12,
+    "corridor25": 0.51,
+    "corridor10": 1.34,
+    "corridor55_tight": 0.07
+   },
+   "why_by": {
+    "signal:between": 0.05,
+    "corridor10:outside": 0.038
+   },
+   "track_p95": 0.463,
+   "track_p95_curve": 0.877,
+   "track_in_curve": -0.066,
+   "track_max": 1.12,
+   "ms_mean": 1.061,
+   "ms_p99": 2.994,
+   "ms_max": 3.38,
+   "wall": 4.2
+  },
+  {
+   "seed": 6000011,
+   "half_width": 4.08,
+   "weather": "clear",
+   "end": "finished",
+   "lap": 42.28,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.823,
+    "follow": 0.061,
+    "signal_near": 0.057,
+    "corridor10_tight": 0.017,
+    "corridor40": 0.01,
+    "corridor85": 0.007,
+    "signal_blocked": 0.006,
+    "corridor55_tight": 0.005
+   },
+   "lost_by": {
+    "max": 1.59,
+    "corridor85": 0.02,
+    "corridor40": 0.25,
+    "corridor25": 0.06,
+    "corridor10": 0.05,
+    "corridor55_tight": 0.16,
+    "signal": 2.39,
+    "corridor70": 0.05,
+    "corridor55": 0.08,
+    "corridor10_tight": 0.6,
+    "follow": 2.36,
+    "corridor40_tight": 0.04
+   },
+   "why_by": {
+    "follow:outside": 0.061,
+    "corridor10:outside": 0.019,
+    "signal:outside": 0.006,
+    "corridor10:empty": 0.0
+   },
+   "track_p95": 0.372,
+   "track_p95_curve": 0.366,
+   "track_in_curve": -0.008,
+   "track_max": 0.8,
+   "ms_mean": 1.273,
+   "ms_p99": 4.618,
+   "ms_max": 4.78,
+   "wall": 4.9
+  },
+  {
+   "seed": 6000012,
+   "half_width": 4.21,
+   "weather": "night",
+   "end": "finished",
+   "lap": 50.120000000000005,
+   "lane": 99.67,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": {
+    "t": 8.98,
+    "s": 161.4,
+    "v": 30,
+    "d": 2.66,
+    "psi": 7.4,
+    "kappa": -0.073,
+    "reason": "max"
+   },
+   "events": [],
+   "speed_by": {
+    "max": 0.733,
+    "corridor10": 0.099,
+    "signal_blocked": 0.052,
+    "follow": 0.037,
+    "corridor25": 0.023,
+    "corridor55": 0.017,
+    "corridor70": 0.011,
+    "corridor40": 0.01
+   },
+   "lost_by": {
+    "max": 4.7,
+    "corridor70": 0.25,
+    "corridor40": 0.28,
+    "corridor55": 0.47,
+    "corridor25": 0.82,
+    "corridor10": 4.28,
+    "corridor55_tight": 0.32,
+    "corridor10_tight": 0.07,
+    "follow": 1.69,
+    "corridor85": 0.04,
+    "corridor25_tight": 0.04,
+    "signal": 2.39
+   },
+   "why_by": {
+    "corridor10:outside": 0.102,
+    "signal:outside": 0.052,
+    "follow:outside": 0.037
+   },
+   "track_p95": 0.435,
+   "track_p95_curve": 0.519,
+   "track_in_curve": 0.081,
+   "track_max": 0.68,
+   "ms_mean": 1.372,
+   "ms_p99": 4.758,
+   "ms_max": 5.95,
+   "wall": 5.9
+  },
+  {
+   "seed": 6000013,
+   "half_width": 3.73,
+   "weather": "clear",
+   "end": "finished",
+   "lap": 42.68,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.721,
+    "corridor40": 0.105,
+    "signal_blocked": 0.061,
+    "corridor85": 0.048,
+    "corridor55": 0.039,
+    "corridor70": 0.026
+   },
+   "lost_by": {
+    "max": 1.48,
+    "corridor85": 0.36,
+    "signal": 2.38,
+    "corridor55": 0.74,
+    "corridor40": 2.62,
+    "corridor70": 0.44
+   },
+   "why_by": {
+    "signal:outside": 0.061
+   },
+   "track_p95": 0.554,
+   "track_p95_curve": 0.82,
+   "track_in_curve": -0.213,
+   "track_max": 1.28,
+   "ms_mean": 1.138,
+   "ms_p99": 2.259,
+   "ms_max": 2.54,
+   "wall": 4.8
+  },
+  {
+   "seed": 6000014,
+   "half_width": 4.02,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 53.6,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.522,
+    "corridor40": 0.139,
+    "corridor25": 0.097,
+    "corridor55": 0.076,
+    "signal_blocked": 0.049,
+    "corridor85": 0.041,
+    "corridor10": 0.04,
+    "corridor70": 0.033
+   },
+   "lost_by": {
+    "corridor40": 4.75,
+    "corridor25": 3.68,
+    "corridor10": 1.77,
+    "corridor55": 1.96,
+    "corridor70": 0.64,
+    "corridor85": 0.49,
+    "max": 3.2,
+    "corridor55_tight": 0.09,
+    "signal": 2.39
+   },
+   "why_by": {
+    "signal:outside": 0.049,
+    "corridor10:outside": 0.04
+   },
+   "track_p95": 0.51,
+   "track_p95_curve": 0.551,
+   "track_in_curve": 0.009,
+   "track_max": 0.97,
+   "ms_mean": 1.416,
+   "ms_p99": 3.067,
+   "ms_max": 3.49,
+   "wall": 6.3
+  },
+  {
+   "seed": 6000015,
+   "half_width": 3.69,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 65.6,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 1,
+   "violations": 0,
+   "first_off": null,
+   "events": [
+    {
+     "kind": "collision",
+     "t": 42.56,
+     "s": 595.4,
+     "v": 30,
+     "d": -0.93,
+     "psi": 12.4,
+     "reason": "max",
+     "why": null,
+     "cmd": [
+      -28.9,
+      31.3
+     ],
+     "vehicle": {
+      "kind": "sedan",
+      "rel": [
+       0.8,
+       5.1
+      ],
+      "lat": [
+       1.0,
+       2.91
+      ],
+      "dlat": 0.0,
+      "side": -1,
+      "prev_side": -1
+     },
+     "hit_id": "obstacle_16:0",
+     "boxes": [
+      {
+       "tid": 16,
+       "s": [
+        0.0,
+        9.1
+       ],
+       "block": [
+        -1.15,
+        4.85
+       ]
+      },
+      {
+       "tid": 17,
+       "s": [
+        33.6,
+        42.4
+       ],
+       "block": [
+        -0.37,
+        4.2
+       ]
+      }
+     ]
+    }
+   ],
+   "speed_by": {
+    "max": 0.391,
+    "corridor25": 0.282,
+    "corridor40": 0.168,
+    "corridor10": 0.055,
+    "corridor55": 0.045,
+    "signal": 0.038,
+    "corridor70": 0.012,
+    "corridor85": 0.008
+   },
+   "lost_by": {
+    "max": 2.98,
+    "corridor70": 0.34,
+    "corridor25": 13.55,
+    "corridor40": 7.22,
+    "corridor10": 3.13,
+    "corridor55": 1.52,
+    "corridor85": 0.1,
+    "corridor55_tight": 0.04,
+    "signal": 2.27
+   },
+   "why_by": {
+    "corridor10:between": 0.043,
+    "corridor10:outside": 0.012
+   },
+   "track_p95": 0.517,
+   "track_p95_curve": 0.555,
+   "track_in_curve": 0.09,
+   "track_max": 0.77,
+   "ms_mean": 1.593,
+   "ms_p99": 2.906,
+   "ms_max": 3.48,
+   "wall": 8.4
+  },
+  {
+   "seed": 6000016,
+   "half_width": 4.98,
+   "weather": "night",
+   "end": "finished",
+   "lap": 40.72,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.788,
+    "signal_blocked": 0.064,
+    "corridor85": 0.052,
+    "corridor10": 0.041,
+    "corridor70": 0.038,
+    "corridor55": 0.008,
+    "corridor25": 0.003,
+    "corridor40": 0.002
+   },
+   "lost_by": {
+    "max": 1.22,
+    "corridor85": 0.36,
+    "corridor70": 0.46,
+    "corridor55": 0.12,
+    "corridor40": 0.03,
+    "signal": 2.38,
+    "corridor10": 1.43,
+    "corridor55_tight": 0.08,
+    "corridor25": 0.08
+   },
+   "why_by": {
+    "signal:outside": 0.064,
+    "corridor10:outside": 0.041
+   },
+   "track_p95": 0.551,
+   "track_p95_curve": 0.803,
+   "track_in_curve": 0.158,
+   "track_max": 1.1,
+   "ms_mean": 1.109,
+   "ms_p99": 3.041,
+   "ms_max": 3.38,
+   "wall": 4.3
+  },
+  {
+   "seed": 6000017,
+   "half_width": 4.37,
+   "weather": "clear",
+   "end": "finished",
+   "lap": 39.26,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.87,
+    "signal_blocked": 0.063,
+    "corridor25": 0.016,
+    "corridor40": 0.011,
+    "corridor10": 0.011,
+    "corridor85": 0.009,
+    "corridor70": 0.006,
+    "signal": 0.006
+   },
+   "lost_by": {
+    "max": 1.01,
+    "corridor85": 0.04,
+    "corridor70": 0.07,
+    "corridor55": 0.06,
+    "corridor40": 0.26,
+    "corridor25": 0.46,
+    "corridor10": 0.32,
+    "signal": 2.36,
+    "corridor55_tight": 0.04
+   },
+   "why_by": {
+    "signal:outside": 0.063,
+    "corridor10:outside": 0.011
+   },
+   "track_p95": 0.423,
+   "track_p95_curve": 0.419,
+   "track_in_curve": 0.079,
+   "track_max": 0.73,
+   "ms_mean": 1.063,
+   "ms_p99": 2.993,
+   "ms_max": 3.52,
+   "wall": 4.1
+  },
+  {
+   "seed": 6000018,
+   "half_width": 4.57,
+   "weather": "night",
+   "end": "finished",
+   "lap": 40.76,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.839,
+    "signal": 0.061,
+    "corridor10": 0.051,
+    "corridor85": 0.02,
+    "corridor55_tight": 0.008,
+    "corridor25": 0.006,
+    "follow": 0.006,
+    "corridor40": 0.004
+   },
+   "lost_by": {
+    "max": 1.0,
+    "corridor85": 0.11,
+    "corridor70": 0.01,
+    "corridor55": 0.01,
+    "corridor40": 0.06,
+    "corridor25": 0.16,
+    "corridor10": 1.79,
+    "corridor55_tight": 0.28,
+    "corridor25_tight": 0.08,
+    "corridor40_tight": 0.02,
+    "follow": 0.21,
+    "signal": 2.27
+   },
+   "why_by": {
+    "corridor10:outside": 0.051,
+    "follow:outside": 0.006
+   },
+   "track_p95": 0.403,
+   "track_p95_curve": 0.66,
+   "track_in_curve": -0.081,
+   "track_max": 0.85,
+   "ms_mean": 1.128,
+   "ms_p99": 3.485,
+   "ms_max": 5.12,
+   "wall": 4.4
+  },
+  {
+   "seed": 6000019,
+   "half_width": 3.97,
+   "weather": "clear",
+   "end": "finished",
+   "lap": 39.6,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.822,
+    "signal_blocked": 0.067,
+    "corridor85": 0.055,
+    "corridor70": 0.026,
+    "corridor10": 0.014,
+    "corridor25": 0.011,
+    "corridor40": 0.004,
+    "corridor55": 0.002
+   },
+   "lost_by": {
+    "max": 1.12,
+    "corridor85": 0.42,
+    "corridor70": 0.27,
+    "signal": 2.22,
+    "corridor40": 0.08,
+    "corridor55": 0.02,
+    "corridor25": 0.34,
+    "corridor10": 0.47
+   },
+   "why_by": {
+    "signal:outside": 0.067,
+    "corridor10:outside": 0.014
+   },
+   "track_p95": 0.463,
+   "track_p95_curve": 0.719,
+   "track_in_curve": 0.029,
+   "track_max": 0.91,
+   "ms_mean": 1.04,
+   "ms_p99": 3.037,
+   "ms_max": 3.11,
+   "wall": 4.1
+  },
+  {
+   "seed": 6000020,
+   "half_width": 4.95,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 46.88,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.725,
+    "corridor10": 0.099,
+    "signal_blocked": 0.053,
+    "corridor10_tight": 0.025,
+    "corridor25": 0.025,
+    "follow": 0.024,
+    "corridor85": 0.013,
+    "corridor40": 0.008
+   },
+   "lost_by": {
+    "max": 1.69,
+    "corridor85": 0.24,
+    "signal": 2.4,
+    "corridor70": 0.1,
+    "corridor55": 0.15,
+    "corridor40": 0.2,
+    "corridor25": 0.8,
+    "corridor10": 3.95,
+    "corridor10_tight": 1.06,
+    "follow": 1.07,
+    "corridor25_tight": 0.2,
+    "corridor40_tight": 0.06,
+    "corridor55_tight": 0.16
+   },
+   "why_by": {
+    "corridor10:outside": 0.124,
+    "signal:outside": 0.052,
+    "follow:outside": 0.024,
+    "signal:empty": 0.001
+   },
+   "track_p95": 0.501,
+   "track_p95_curve": 0.684,
+   "track_in_curve": -0.128,
+   "track_max": 0.76,
+   "ms_mean": 1.41,
+   "ms_p99": 4.496,
+   "ms_max": 4.97,
+   "wall": 5.7
+  },
+  {
+   "seed": 6000021,
+   "half_width": 4.19,
+   "weather": "night",
+   "end": "finished",
+   "lap": 58.82,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.572,
+    "follow": 0.21,
+    "corridor10": 0.1,
+    "signal_blocked": 0.045,
+    "corridor85": 0.021,
+    "corridor25": 0.017,
+    "corridor40": 0.011,
+    "corridor55": 0.009
+   },
+   "lost_by": {
+    "max": 2.65,
+    "corridor85": 0.51,
+    "corridor70": 0.2,
+    "corridor55": 0.31,
+    "corridor40": 0.36,
+    "corridor10": 5.19,
+    "signal": 2.39,
+    "corridor25": 0.75,
+    "corridor55_tight": 0.15,
+    "follow": 11.54,
+    "corridor10_tight": 0.15,
+    "corridor25_tight": 0.04
+   },
+   "why_by": {
+    "follow:empty": 0.181,
+    "corridor10:outside": 0.074,
+    "signal:outside": 0.045,
+    "follow:outside": 0.029,
+    "corridor10:empty": 0.029
+   },
+   "track_p95": 0.426,
+   "track_p95_curve": 0.695,
+   "track_in_curve": 0.023,
+   "track_max": 0.83,
+   "ms_mean": 1.591,
+   "ms_p99": 4.251,
+   "ms_max": 5.03,
+   "wall": 7.4
+  },
+  {
+   "seed": 6000022,
+   "half_width": 4.73,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 41.0,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.802,
+    "signal_blocked": 0.064,
+    "corridor10": 0.059,
+    "corridor85": 0.035,
+    "corridor55_tight": 0.013,
+    "corridor25": 0.01,
+    "corridor70": 0.006,
+    "corridor55": 0.005
+   },
+   "lost_by": {
+    "max": 1.12,
+    "corridor85": 0.19,
+    "corridor70": 0.05,
+    "corridor55": 0.08,
+    "corridor40": 0.05,
+    "corridor10": 2.04,
+    "corridor55_tight": 0.39,
+    "follow": 0.04,
+    "signal": 2.39,
+    "corridor25": 0.27,
+    "corridor25_tight": 0.02
+   },
+   "why_by": {
+    "signal:between": 0.064,
+    "corridor10:outside": 0.059,
+    "follow:outside": 0.001
+   },
+   "track_p95": 0.47,
+   "track_p95_curve": 0.438,
+   "track_in_curve": 0.059,
+   "track_max": 0.85,
+   "ms_mean": 1.168,
+   "ms_p99": 3.441,
+   "ms_max": 5.12,
+   "wall": 4.5
+  },
+  {
+   "seed": 6000023,
+   "half_width": 4.37,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 44.42,
+   "lane": 99.7,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": {
+    "t": 34.8,
+    "s": 776.4,
+    "v": 23,
+    "d": -2.87,
+    "psi": -11.4,
+    "kappa": 0.051,
+    "reason": "max"
+   },
+   "events": [],
+   "speed_by": {
+    "max": 0.768,
+    "corridor10": 0.068,
+    "signal_blocked": 0.059,
+    "corridor25": 0.052,
+    "corridor85": 0.035,
+    "corridor40": 0.008,
+    "corridor55_tight": 0.005,
+    "follow": 0.002
+   },
+   "lost_by": {
+    "max": 1.63,
+    "corridor85": 0.49,
+    "corridor70": 0.01,
+    "signal": 2.4,
+    "corridor25": 1.7,
+    "corridor10": 2.71,
+    "corridor40": 0.23,
+    "follow": 0.07,
+    "corridor55": 0.01,
+    "corridor25_tight": 0.02,
+    "corridor55_tight": 0.14
+   },
+   "why_by": {
+    "corridor10:outside": 0.068,
+    "signal:outside": 0.059,
+    "follow:outside": 0.002
+   },
+   "track_p95": 0.393,
+   "track_p95_curve": 0.577,
+   "track_in_curve": 0.001,
+   "track_max": 0.9,
+   "ms_mean": 1.231,
+   "ms_p99": 3.143,
+   "ms_max": 4.16,
+   "wall": 4.9
+  },
+  {
+   "seed": 6000024,
+   "half_width": 4.27,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 37.7,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.913,
+    "signal_blocked": 0.069,
+    "corridor85": 0.009,
+    "corridor70": 0.002,
+    "signal": 0.002,
+    "corridor25": 0.002,
+    "corridor55_tight": 0.002,
+    "corridor40": 0.001
+   },
+   "lost_by": {
+    "max": 0.95,
+    "corridor40": 0.0,
+    "corridor85": 0.02,
+    "corridor70": 0.01,
+    "signal": 2.38,
+    "corridor25": 0.01,
+    "corridor10": 0.01,
+    "corridor55_tight": 0.03
+   },
+   "why_by": {
+    "signal:outside": 0.069,
+    "corridor10:outside": 0.001
+   },
+   "track_p95": 0.444,
+   "track_p95_curve": 0.587,
+   "track_in_curve": 0.019,
+   "track_max": 0.91,
+   "ms_mean": 0.948,
+   "ms_p99": 1.404,
+   "ms_max": 3.54,
+   "wall": 3.7
+  },
+  {
+   "seed": 6000025,
+   "half_width": 4.95,
+   "weather": "clear",
+   "end": "finished",
+   "lap": 42.38,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.805,
+    "follow": 0.064,
+    "signal_blocked": 0.048,
+    "corridor10": 0.039,
+    "signal_near": 0.018,
+    "corridor85": 0.012,
+    "corridor10_tight": 0.011,
+    "corridor40": 0.001
+   },
+   "lost_by": {
+    "max": 1.08,
+    "signal": 2.38,
+    "corridor40": 0.06,
+    "corridor25": 0.02,
+    "corridor10": 1.42,
+    "follow": 2.46,
+    "corridor10_tight": 0.41,
+    "corridor70": 0.02,
+    "corridor85": 0.07
+   },
+   "why_by": {
+    "follow:empty": 0.059,
+    "signal:None": 0.048,
+    "corridor10:outside": 0.046,
+    "corridor10:empty": 0.004,
+    "follow:outside": 0.003,
+    "follow:along": 0.003
+   },
+   "track_p95": 0.339,
+   "track_p95_curve": 0.424,
+   "track_in_curve": 0.026,
+   "track_max": 0.53,
+   "ms_mean": 1.224,
+   "ms_p99": 4.341,
+   "ms_max": 5.19,
+   "wall": 4.6
+  },
+  {
+   "seed": 6000026,
+   "half_width": 3.85,
+   "weather": "night",
+   "end": "finished",
+   "lap": 46.9,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.646,
+    "corridor70": 0.078,
+    "corridor55": 0.065,
+    "signal_blocked": 0.056,
+    "corridor25": 0.055,
+    "corridor10": 0.047,
+    "corridor85": 0.034,
+    "corridor40": 0.015
+   },
+   "lost_by": {
+    "max": 2.48,
+    "signal": 2.38,
+    "corridor85": 0.39,
+    "corridor70": 1.2,
+    "corridor55": 1.38,
+    "corridor40": 0.42,
+    "corridor25": 1.9,
+    "corridor10": 1.87,
+    "follow": 0.01,
+    "corridor55_tight": 0.11
+   },
+   "why_by": {
+    "signal:None": 0.056,
+    "corridor10:outside": 0.047,
+    "follow:outside": 0.0
+   },
+   "track_p95": 0.479,
+   "track_p95_curve": 0.708,
+   "track_in_curve": 0.054,
+   "track_max": 0.89,
+   "ms_mean": 1.167,
+   "ms_p99": 3.027,
+   "ms_max": 4.5,
+   "wall": 5.0
+  },
+  {
+   "seed": 6000027,
+   "half_width": 4.33,
+   "weather": "night",
+   "end": "finished",
+   "lap": 42.38,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.823,
+    "corridor10": 0.058,
+    "signal_blocked": 0.047,
+    "signal_near": 0.015,
+    "corridor25": 0.015,
+    "corridor40": 0.012,
+    "corridor70": 0.01,
+    "corridor85": 0.009
+   },
+   "lost_by": {
+    "max": 1.9,
+    "corridor85": 0.03,
+    "corridor70": 0.1,
+    "corridor55": 0.12,
+    "corridor40": 0.29,
+    "corridor25": 0.4,
+    "corridor10": 2.12,
+    "signal": 2.38,
+    "corridor55_tight": 0.16
+   },
+   "why_by": {
+    "corridor10:outside": 0.058,
+    "signal:outside": 0.047
+   },
+   "track_p95": 0.466,
+   "track_p95_curve": 0.542,
+   "track_in_curve": -0.115,
+   "track_max": 0.88,
+   "ms_mean": 1.08,
+   "ms_p99": 3.03,
+   "ms_max": 4.13,
+   "wall": 4.4
+  },
+  {
+   "seed": 6000028,
+   "half_width": 4.85,
+   "weather": "sunset",
+   "end": "finished",
+   "lap": 49.74,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.635,
+    "corridor25": 0.136,
+    "corridor10": 0.075,
+    "signal_blocked": 0.053,
+    "corridor85": 0.043,
+    "corridor55": 0.031,
+    "corridor40": 0.014,
+    "corridor70": 0.012
+   },
+   "lost_by": {
+    "max": 2.43,
+    "corridor85": 0.4,
+    "corridor70": 0.18,
+    "corridor55": 0.72,
+    "corridor40": 0.42,
+    "corridor25": 5.06,
+    "corridor10": 3.19,
+    "signal": 2.38,
+    "corridor55_tight": 0.09
+   },
+   "why_by": {
+    "signal:between": 0.053,
+    "corridor10:empty": 0.038,
+    "corridor10:outside": 0.033,
+    "corridor10:between": 0.003
+   },
+   "track_p95": 0.515,
+   "track_p95_curve": 0.622,
+   "track_in_curve": 0.007,
+   "track_max": 0.86,
+   "ms_mean": 1.214,
+   "ms_p99": 2.912,
+   "ms_max": 3.14,
+   "wall": 5.3
+  },
+  {
+   "seed": 6000029,
+   "half_width": 4.02,
+   "weather": "clear",
+   "end": "finished",
+   "lap": 42.52,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.723,
+    "corridor70": 0.078,
+    "signal_blocked": 0.062,
+    "corridor85": 0.035,
+    "corridor25": 0.025,
+    "corridor10": 0.025,
+    "corridor40": 0.021,
+    "corridor55": 0.019
+   },
+   "lost_by": {
+    "corridor85": 0.31,
+    "max": 1.62,
+    "corridor70": 1.07,
+    "corridor25": 0.71,
+    "corridor55": 0.3,
+    "corridor10": 0.87,
+    "corridor55_tight": 0.2,
+    "follow": 0.07,
+    "corridor40": 0.54,
+    "signal": 2.38
+   },
+   "why_by": {
+    "signal:outside": 0.062,
+    "corridor10:outside": 0.025,
+    "follow:outside": 0.003
+   },
+   "track_p95": 0.478,
+   "track_p95_curve": 0.503,
+   "track_in_curve": 0.113,
+   "track_max": 0.77,
+   "ms_mean": 1.113,
+   "ms_p99": 3.057,
+   "ms_max": 4.37,
+   "wall": 4.5
+  },
+  {
+   "seed": 6000030,
+   "half_width": 4.35,
+   "weather": "clear",
+   "end": "finished",
+   "lap": 38.92,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.893,
+    "signal_blocked": 0.068,
+    "corridor10": 0.016,
+    "corridor25": 0.013,
+    "corridor40": 0.003,
+    "corridor85": 0.002,
+    "corridor55": 0.002,
+    "corridor70": 0.002
+   },
+   "lost_by": {
+    "max": 0.84,
+    "corridor85": 0.01,
+    "corridor70": 0.01,
+    "corridor55": 0.03,
+    "corridor40": 0.07,
+    "corridor25": 0.38,
+    "corridor10": 0.56,
+    "corridor55_tight": 0.04,
+    "signal": 2.39
+   },
+   "why_by": {
+    "signal:outside": 0.068,
+    "corridor10:outside": 0.016
+   },
+   "track_p95": 0.39,
+   "track_p95_curve": 0.507,
+   "track_in_curve": 0.05,
+   "track_max": 0.62,
+   "ms_mean": 0.968,
+   "ms_p99": 2.993,
+   "ms_max": 3.43,
+   "wall": 3.8
+  },
+  {
+   "seed": 6000031,
+   "half_width": 4.1,
+   "weather": "night",
+   "end": "finished",
+   "lap": 43.96,
+   "lane": 100.0,
+   "progress": 100.0,
+   "collisions": 0,
+   "violations": 0,
+   "first_off": null,
+   "events": [],
+   "speed_by": {
+    "max": 0.726,
+    "corridor10": 0.084,
+    "signal_blocked": 0.06,
+    "corridor85": 0.045,
+    "corridor70": 0.03,
+    "corridor25": 0.028,
+    "corridor55": 0.014,
+    "corridor40": 0.014
+   },
+   "lost_by": {
+    "corridor85": 0.6,
+    "max": 1.14,
+    "corridor70": 0.41,
+    "corridor55": 0.22,
+    "corridor40": 0.37,
+    "corridor25": 0.91,
+    "corridor10": 3.24,
+    "signal": 2.39
+   },
+   "why_by": {
+    "corridor10:outside": 0.084,
+    "signal:outside": 0.06
+   },
+   "track_p95": 0.68,
+   "track_p95_curve": 0.774,
+   "track_in_curve": -0.007,
+   "track_max": 1.13,
+   "ms_mean": 1.112,
+   "ms_p99": 2.955,
+   "ms_max": 3.83,
+   "wall": 4.5
+  }
+ ]
+}
