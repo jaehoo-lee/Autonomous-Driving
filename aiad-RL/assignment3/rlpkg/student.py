@@ -55,7 +55,10 @@ class StudentNet(nn.Module):
                                 nn.Linear(512, 256), nn.ReLU(), nn.Linear(256, 2))
 
     def forward(self, segs, scal):
-        z = self.conv(features(segs)).flatten(1)
+        return self.from_features(features(segs), scal)
+
+    def from_features(self, pooled, scal):
+        z = self.conv(pooled).flatten(1)
         return torch.tanh(self.fc(torch.cat([z, scal], 1)))
 
 
@@ -75,6 +78,9 @@ class StudentPolicy:
 
     def push(self, seg):
         s = small(seg)
+        if self.device.type == 'cpu' and hasattr(self, 'net'):
+            # Pool the new observation once. Keep the same history indices.
+            s = features(torch.from_numpy(s)[None, None])
         if self.buf is None:
             self.buf = [s] * (max(self.hist) + 1)
         else:
@@ -84,6 +90,11 @@ class StudentPolicy:
     @torch.inference_mode()
     def act(self, seg, speed_kmh, steer_deg):
         self.push(seg)
+        if self.device.type == 'cpu':
+            pooled = torch.cat([self.buf[h] for h in self.hist], dim=1)
+            sc = torch.tensor([[speed_kmh / 100., steer_deg / 30.]], dtype=torch.float32)
+            a = self.net.from_features(pooled, sc)[0].numpy()
+            return float(a[0] * 30.0), float((a[1] + 1.0) * 50.0)
         stack = np.stack([self.buf[h] for h in self.hist])[None]
         x = torch.from_numpy(stack).to(self.device)
         sc = torch.tensor([[speed_kmh / 100.0, steer_deg / 30.0]], dtype=torch.float32, device=self.device)

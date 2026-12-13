@@ -74,8 +74,7 @@ def main():
         try:
             m = seg.predict(rgb)
             steer, speed = policy.act(m, speed_kmh, steering_deg)
-            speed = min(speed, guard.cap(m, speed_kmh, steering_deg)[0])
-            steer, speed, _ = sguard.filter_cmd(m, speed_kmh, steering_deg, min(30.0, max(-30.0, float(steer))), speed)
+            steer, speed, _ = guard.command(sguard, m, speed_kmh, steering_deg, steer, speed)
         except Exception as error:  # never crash the run
             print(f"[controller] error {error!r}", file=sys.stderr, flush=True)
             steer, speed = 0.0, 10.0

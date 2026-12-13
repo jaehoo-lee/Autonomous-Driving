@@ -39,3 +39,6 @@ assignment3/output/
 
 # Local notes for AI-assisted coding (not uploaded)
 docs/
+# Local RL experiment outputs
+aiad-RL/runs/
+aiad-RL/assignment3/output/

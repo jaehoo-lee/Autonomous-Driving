@@ -26,12 +26,40 @@ class Guard:
         self.reset()
 
     def reset(self):
+        self.left_recent = self.right_recent = 0
         self.red_seen = 0
         self.last_stop = None
         self.latched = False
         self.quiet = 0
         self.in_zone = None
         self.done = False
+
+    def command(self, shield, seg, speed_kmh, steer_deg, steer, speed):
+        """Preserve a signal stop even when the obstacle escape timer expires."""
+        # A passing vehicle can leave the FOV before our rear clears it.
+        # Remember the near side for 16 observations (0.32 s at 50 Hz).
+        self.left_recent = (16 if np.count_nonzero(seg[120:, :44] == VEH) > 30
+                            else max(0, self.left_recent - 1))
+        self.right_recent = (16 if np.count_nonzero(seg[120:, -44:] == VEH) > 30
+                             else max(0, self.right_recent - 1))
+        if speed_kmh < 15 and abs(steer_deg) > 10:
+            if self.left_recent and not self.right_recent:
+                steer = max(steer, -14.)
+            if self.right_recent and not self.left_recent:
+                steer = min(steer, 14.)
+        # Only strengthen an acceleration already requested by the student.
+        # The lower image covers nearby traffic. Both safety caps run afterwards.
+        if (abs(steer) < 4.0 and abs(steer_deg) < 4.0
+                and speed > speed_kmh + 3.0 and not self.latched
+                and not (seg[80:] == VEH).any()):
+            speed = max(speed, min(speed_kmh + 15.0, 100.0))
+        cap, reason = self.cap(seg, speed_kmh, steer_deg)
+        steer = min(30.0, max(-30.0, float(steer)))
+        steer, speed, action = shield.filter_cmd(
+            seg, speed_kmh, steer_deg, steer, min(speed, cap))
+        if reason == 'sig':
+            speed = min(speed, cap)
+        return steer, speed, action
 
     def cap(self, seg, speed_kmh, steer_deg=0.0):
         cap = 100.0
@@ -129,28 +157,27 @@ class SteerGuard:
 
     def hits(self, pts, v, steer_now, cmds):
         """cmds (K,) -> earliest hit time per cmd (inf if none)."""
-        K = len(cmds)
-        x = np.zeros(K); y = np.zeros(K); th = np.zeros(K); st = np.full(K, float(steer_now))
+        # Constant targets with a steering slew limit. Integrate all time
+        # steps at once, preserving the original turn-then-move order.
         v = max(v, 2.0)
-        out = np.full(K, np.inf)
         n = int(round(self.T / self.dt))
-        self.poses = []
-        for i in range(n):
-            st = st + np.clip(cmds - st, -STEER_RATE * self.dt, STEER_RATE * self.dt)
-            th = th + v * st * CURV_PER_DEG * self.dt
-            x = x + v * np.cos(th) * self.dt
-            y = y + v * np.sin(th) * self.dt
-            c, s = np.cos(th), np.sin(th)
-            if (i + 1) % 5 == 0:
-                self.poses.append((x.copy(), y.copy(), c.copy(), s.copy()))
-            if pts is None:
-                continue
-            dx = pts[None, :, 0] - x[:, None]; dy = pts[None, :, 1] - y[:, None]
-            lx = dx * c[:, None] + dy * s[:, None]
-            ly = -dx * s[:, None] + dy * c[:, None]
-            inside = ((lx < FRONT_X + self.mo) & (lx > REAR_X) & (np.abs(ly) < HALF_W + self.ml)).any(1)
-            out = np.where(inside & np.isinf(out), (i + 1) * self.dt, out)
-        return out
+        steps = np.arange(1, n + 1, dtype=float)[:, None]
+        reach = steps * (STEER_RATE * self.dt)
+        st = np.clip(cmds, steer_now - reach, steer_now + reach)
+        th = np.cumsum(v * st * CURV_PER_DEG * self.dt, axis=0)
+        c, s = np.cos(th), np.sin(th)
+        x = np.cumsum(v * c * self.dt, axis=0)
+        y = np.cumsum(v * s * self.dt, axis=0)
+        self.poses = list(zip(x[4::5], y[4::5], c[4::5], s[4::5]))
+        if pts is None:
+            return np.full(len(cmds), np.inf)
+        dx = pts[:, 0] - x[..., None]
+        dy = pts[:, 1] - y[..., None]
+        lx = dx * c[..., None] + dy * s[..., None]
+        ly = -dx * s[..., None] + dy * c[..., None]
+        inside = ((lx < FRONT_X + self.mo) & (lx > REAR_X)
+                  & (np.abs(ly) < HALF_W + self.ml)).any(axis=2)
+        return np.where(inside.any(axis=0), (inside.argmax(axis=0) + 1) * self.dt, np.inf)
 
     def offroad(self, seg):
         """per candidate of the last hits() call: True if a wheel would leave the visible road."""
@@ -183,6 +210,10 @@ class SteerGuard:
         if pts is None:
             h = np.full(len(cands), np.inf)
         else:
+            # Most commands are already clear. Only evaluate alternatives
+            # when the requested steering would hit a vehicle or leave the road.
+            if not off[-1] and np.isinf(self.hits(pts, v, steer_now, cands[-1:])[0]):
+                return steer_cmd, ''
             h = self.hits(pts, v, steer_now, cands)
         if np.isinf(h[-1]) and not off[-1]:
             return steer_cmd, ''

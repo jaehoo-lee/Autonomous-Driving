@@ -219,7 +219,7 @@ class SegModel:
             probability = scores.softmax(1)
             confidence, label = probability.max(1)
         else:
-            label = scores.argmax(1)
+            label = scores.max(1).indices if scores.device.type == "cpu" else scores.argmax(1)
         label = label.to(torch.uint8).cpu().numpy()
         if np.ndim(rgb) == 3:
             label = label[0]

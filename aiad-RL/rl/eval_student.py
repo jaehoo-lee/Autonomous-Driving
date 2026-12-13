@@ -29,9 +29,11 @@ def run(job):
             BOOST = float(os.environ.get('ACC_BOOST', '0'))
             if BOOST > 0 and abs(st) < float(os.environ.get('BOOST_STEER', '6')) and abs(vs['steering_deg']) < float(os.environ.get('BOOST_STEER', '6')) and sp > vs['speed_kmh'] + 3:
                 sp = max(sp, min(100.0, vs['speed_kmh'] + BOOST))
-            sp = min(sp * float(os.environ.get('SP_MUL', '1')) + float(os.environ.get('SP_ADD', '0')), guard.cap(mm, vs['speed_kmh'], vs['steering_deg'])[0])
+            sp = sp * float(os.environ.get('SP_MUL', '1')) + float(os.environ.get('SP_ADD', '0'))
             if sg is not None:
-                st, sp, _ = sg.filter_cmd(mm, vs['speed_kmh'], vs['steering_deg'], float(np.clip(st, -30, 30)), sp)
+                st, sp, _ = guard.command(sg, mm, vs['speed_kmh'], vs['steering_deg'], st, sp)
+            else:
+                sp = min(sp, guard.cap(mm, vs['speed_kmh'], vs['steering_deg'])[0])
             q.append([float(np.clip(st, -30, 30)), float(np.clip(sp, 0, 100))])
             e.step(q.pop(0))
         r = m.result()
