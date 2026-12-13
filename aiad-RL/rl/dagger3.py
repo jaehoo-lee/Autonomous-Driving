@@ -56,6 +56,14 @@ def bc_loss(lo, y):
     return ls.mean(), lv.mean()
 
 
+def kd_loss(lo, y):
+    """KL(teacher distribution || student)"""
+    y = y.float(); r = []
+    for sl in (slice(0, NS), slice(NS, NS + NV)):
+        q = y[..., sl].log_softmax(-1); r.append((q.exp() * (q - lo[..., sl].float().log_softmax(-1))).sum(-1).mean())
+    return r
+
+
 def save(net, path, **kw):
     sd = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
     torch.save(dict(model=sd, width=list(net.width), **kw), path)
@@ -67,14 +75,18 @@ if __name__ == '__main__':
     ap.add_argument('--procs', type=int, default=14); ap.add_argument('--k', type=int, default=8); ap.add_argument('--rgb', type=int, default=3)
     ap.add_argument('--guard', type=int, default=1); ap.add_argument('--lr', type=float, default=5e-4); ap.add_argument('--ring', type=int, default=24000)
     ap.add_argument('--beta-min', type=float, default=6.); ap.add_argument('--seed0', type=int, default=10000); ap.add_argument('--bs', type=int, default=48)
+    ap.add_argument('--state', help='state policy (rl/state_rl.py) as teacher instead of the planner'); ap.add_argument('--reg', type=float, default=0.)
     a = ap.parse_args()
     out = os.path.join(HERE, '..', 'runs', a.name); os.makedirs(out, exist_ok=True)
     log = open(os.path.join(out, 'log.txt'), 'a', encoding='utf-8')
     def P(*x):
         s = ' '.join(map(str, x)); print(s, flush=True); log.write(s + '\n'); log.flush()
     torch.backends.cudnn.benchmark = True
-    V = VecRGB(a.procs, a.k, guard=a.guard, teacher=True, rgb_procs=a.rgb, seed0=a.seed0); n = V.n
+    V = VecRGB(a.procs, a.k, guard=a.guard, teacher=not a.state, rgb_procs=a.rgb, seed0=a.seed0); n = V.n
     seg, hist = Seg(V), Hist(n)
+    if a.state:
+        from state_rl import StatePolicy, obs_of
+        tea = StatePolicy().cuda().eval(); tea.load_state_dict(torch.load(a.state, weights_only=True)['model'])
     net = Net2(naux=len(AUX)).cuda().to(memory_format=torch.channels_last)
     if a.init: net.load_state_dict(torch.load(a.init, weights_only=True)['model'], strict=False)
     act_net = Net2(naux=len(AUX)).cuda().to(memory_format=torch.channels_last); act_net.load_state_dict(net.state_dict())
@@ -82,7 +94,7 @@ if __name__ == '__main__':
     T, Pmax = 16, max(HIST)
     N = a.ring // n * n  # ring of chunks; each = T + Pmax group maps packed to 4 bit
     ring = dict(g=torch.zeros(N, T + Pmax, SH, SW // 2, dtype=torch.uint8, device='cuda'), sc=torch.zeros(N, T, 4, device='cuda'),
-                y=torch.zeros(N, T, 2, device='cuda'), aux=torch.zeros(N, T, len(AUX), device='cuda'), first=torch.zeros(N, T, device='cuda'),
+                y=torch.zeros(N, T, NS + NV if a.state else 2, device='cuda', dtype=torch.float16 if a.state else torch.float32), aux=torch.zeros(N, T, len(AUX), device='cuda'), first=torch.zeros(N, T, device='cuda'),
                 ep=torch.zeros(N, T, dtype=torch.long, device='cuda'), h=torch.zeros(N, HID, device='cuda'))
     pack = lambda g: g[..., ::2] | (g[..., 1::2] << 4)
     def unpack(p): return torch.stack([p & 15, p >> 4], -1).flatten(-2)
@@ -97,7 +109,10 @@ if __name__ == '__main__':
         h0 = h[0].clone(); C = dict(g=[], sc=[], y=[], aux=[], first=[], ep=[])
         for t in range(T):
             g = seg(); first = torch.from_numpy(V.v['first'].copy()).cuda().bool()
-            G = hist.push(g, first); sc = torch.from_numpy(V.v['scal'].copy()).cuda(); y = torch.from_numpy(V.v['label'].copy()).cuda()
+            G = hist.push(g, first); sc = torch.from_numpy(V.v['scal'].copy()).cuda(); y = torch.from_numpy(V.v['label'].copy()).cuda() if not a.state else None
+            if a.state:
+                with torch.no_grad(): tl_ = tea.logits(obs_of(V))
+                V.v['label'][:] = decode(tl_).cpu().numpy(); y = torch.cat([tl_[:, :NS].log_softmax(-1), tl_[:, NS:].log_softmax(-1)], -1).clamp(min=-60.)
             since = torch.where(first, 0, since + 1)
             with torch.inference_mode(), torch.autocast('cuda', scaler_dtype):
                 h = h * (~first)[None, :, None]
@@ -125,7 +140,7 @@ if __name__ == '__main__':
                 with torch.autocast('cuda', scaler_dtype):
                     lo, o, _ = net.sequence(gi.transpose(0, 1), ring['sc'][i].transpose(0, 1), ring['h'][i][None], ring['first'][i].T)
                     au = net.aux(o)
-                ls, lv = bc_loss(lo, ring['y'][i].transpose(0, 1)); la = F.smooth_l1_loss(au.float(), ring['aux'][i].transpose(0, 1))
+                ls, lv = (kd_loss if a.state else bc_loss)(lo, ring['y'][i].transpose(0, 1)); la = F.smooth_l1_loss(au.float(), ring['aux'][i].transpose(0, 1))
                 loss = ls + lv + 2. * la
                 opt.zero_grad(set_to_none=True); loss.backward(); torch.nn.utils.clip_grad_norm_(net.parameters(), 1.); opt.step()
                 it += 1

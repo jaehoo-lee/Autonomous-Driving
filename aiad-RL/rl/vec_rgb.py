@@ -16,7 +16,7 @@ REPEAT = 2
 NPRIV = 8 + 42 + 72 + 3 + 6
 FIELDS = dict(rgb=('B', (180, 320, 3)), seg=('B', (180, 320)), scal=('f', (4,)), act=('f', (2,)), label=('f', (2,)),
               priv=('f', (NPRIV,)), rew=('f', ()), done=('B', ()), first=('B', ()))
-R = dict(coll=6.0, red=15.0, off=4.0, abort=20.0, smooth=0.0)
+R = dict(coll=float(os.environ.get('R_COLL', 8)), red=15.0, off=4.0, abort=20.0, smooth=0.0)
 
 
 def views(raw, n):
@@ -25,16 +25,16 @@ def views(raw, n):
 
 class Env:
     """One simulator with reward, privileged features and optional teacher."""
-    def __init__(self, seed0, guard, teacher, max_time, label=False):
+    def __init__(self, seed0, guard, teacher, max_time, label=False, blind=False):
         from teacher_env import TeacherEnv
-        self.te = TeacherEnv(repeat=1, render_camera=not label, max_time=max_time)
-        self.lab = None
-        if label:
+        self.te = TeacherEnv(repeat=1, render_camera=not (label or blind), max_time=max_time)
+        self.lab = None; self.blind = blind
+        if label and not blind:
             from label_cam import LabelCamera
             self.lab = LabelCamera()
         self.rng = np.random.default_rng(seed0)
         self.guard_mode, self.use_teacher = guard, teacher
-        if guard:
+        if guard in (1, 2):
             from rlpkg.guard2 import GuardStack
             self.g = GuardStack(mode=guard)
         self.reset()
@@ -56,14 +56,14 @@ class Env:
         if self.use_teacher:
             from gtteacher import GTTeacher
             self.t = GTTeacher(e, cv=True)
-        if self.guard_mode: self.g.reset()
+        if self.guard_mode in (1, 2): self.g.reset()
         self.prev = (0., 0.); self.ret = 0.
 
     def observe(self, v, i):
         e = self.te.env
         vs = e.vehicle_state()
         if self.lab: v['seg'][i] = self.lab.render(e.car, e.step_count)
-        else: v['rgb'][i] = e._observation
+        elif not self.blind: v['rgb'][i] = e._observation
         v['scal'][i] = (vs['speed_kmh'] / 100., vs['steering_deg'] / 30., self.prev[0] / 30., self.prev[1] / 100.)
         ob = self.te.obs()
         sig = e.scenario['signals'][0]
@@ -78,9 +78,16 @@ class Env:
         e = self.te.env; m = e.metrics
         a, sp = float(v['act'][i, 0]), float(v['act'][i, 1])
         self.prev = (a, sp)
-        if self.guard_mode:
+        if self.guard_mode in (1, 2):
             vs = e.vehicle_state()
             a, sp, _ = self.g.command(v['seg'][i], vs['speed_kmh'], vs['steering_deg'], a, sp, REPEAT)
+        elif self.guard_mode == 3:   # red-line cap from simulator state (training of the state policy only)
+            from assignment3_sim import signal_is_red
+            from teacher_env import wrap
+            sig = e.scenario['signals'][0]
+            if sig['id'] not in e._crossed_signals and signal_is_red(sig, e.step_count):
+                d = wrap(sig['stop_s'] - self.te.s, self.te.cl.L) - 2.6
+                if -2. < d < 60.: sp = min(sp, 3.6 * math.sqrt(2 * 40. * max(d - 1.2, 0.)))
         self.te.prev_a = np.array([a / 30., sp / 50. - 1.])
         a = min(max(a, -30.), 30.); sp = min(max(sp, 0.), 100.)
         f0, c0, r0, off0 = m.furthest, m.collision_count, m.traffic_violations, m.off_road
@@ -103,16 +110,16 @@ class Env:
 
 
 def worker(idx, k, raw, n, go, ready, stat, kw):
-    import torch; torch.set_num_threads(1)
     if os.name == 'nt':
         import ctypes; ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)  # below normal
     v = views(raw, n); lo = idx * k
-    envs = [Env(kw['seed0'] + lo + j, kw['guard'], kw['teacher'], kw['max_time'], idx >= kw['rgb_procs']) for j in range(k)]
+    envs = [Env(kw['seed0'] + lo + j, kw['guard'], kw['teacher'], kw['max_time'], idx >= kw['rgb_procs'], kw['blind']) for j in range(k)]
     for j, e in enumerate(envs):
         e.observe(v, lo + j); v['first'][lo + j] = 1
     ready.release()
     while True:
-        go.acquire()
+        while not go.acquire(timeout=20):
+            if not mp.parent_process().is_alive(): return
         for j, e in enumerate(envs):
             i = lo + j
             d = e.step(v, i)
@@ -124,15 +131,19 @@ def worker(idx, k, raw, n, go, ready, stat, kw):
 
 
 class VecRGB:
-    def __init__(self, procs=14, k=8, guard=0, teacher=False, max_time=100., seed0=0, rgb_procs=99):
+    def __init__(self, procs=14, k=8, guard=0, teacher=False, max_time=100., seed0=0, rgb_procs=99, blind=False):
         ctx = mp.get_context('spawn'); self.n = n = procs * k; self.procs = procs
         raw = {name: ctx.RawArray(t, int(n * np.prod(s, dtype=int))) for name, (t, s) in FIELDS.items()}
         self.v = views(raw, n); self.ready = ctx.Semaphore(0); self.stat = ctx.Queue()
         self.go = [ctx.Semaphore(0) for _ in range(procs)]
-        kw = dict(guard=guard, teacher=teacher, max_time=max_time, seed0=seed0, rgb_procs=rgb_procs)
+        kw = dict(guard=guard, teacher=teacher, max_time=max_time, seed0=seed0, rgb_procs=rgb_procs, blind=blind)
         self.nrgb = min(rgb_procs, procs) * k  # envs [0, nrgb) need SegNet, the rest write class maps
         self.ps = [ctx.Process(target=worker, args=(i, k, raw, n, self.go[i], self.ready, self.stat, kw), daemon=True) for i in range(procs)]
+        main = sys.modules['__main__']; f = main.__dict__.pop('__file__', None)  # workers must not re-import the trainer (CUDA torch, ~2 GB commit each)
+        sp, main.__spec__ = getattr(main, '__spec__', None), None
         [p.start() for p in self.ps]
+        if f: main.__file__ = f
+        main.__spec__ = sp
         self._wait()
 
     def _wait(self):
