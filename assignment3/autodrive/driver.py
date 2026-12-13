@@ -102,6 +102,7 @@ class Driver:
             dt = 0.0 if self.last_t is None else min(max(t - self.last_t, 0.0), 0.2)
             self.last_t = t
             scene = self.parser.parse(labels, ego_motion(speed, steering_deg, dt), dt)
+            self.last_scene = scene
             self.world.update(t, speed, scene)
             if C.PLANNER2:
                 from .planning2 import plan2

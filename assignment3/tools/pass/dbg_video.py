@@ -176,7 +176,7 @@ def main():
                                       reason=last.get("reason"), d=d_est, d_true=d_tr, truth=veh,
                                       model=[(round(tr.s_rear - world.s, 1), round(tr.s_front - world.s, 1),
                                               *[round(x, 2) for x in bx(tr)], tr.kind) for tr in world.tracks],
-                                      limits=last.get("limits"), col=info.get("collision_count", 0),
+                                      det=[(round(v.s_near, 1), round(v.s_far, 1), round(v.d_min, 2), round(v.d_max, 2), int(v.touches_side), int(v.touches_bottom)) for v in (getattr(driver.last_scene, 'vehicles', None) or [])], limits=last.get("limits"), col=info.get("collision_count", 0),
                                       lohi=[getattr(plan_obj, 'lo', None) is not None and [round(float(x), 2) for x in plan_obj.lo[:80:4]], getattr(plan_obj, 'hi', None) is not None and [round(float(x), 2) for x in plan_obj.hi[:80:4]]], dpath=getattr(plan_obj, 'kap', None) is not None and [round(float(x), 3) for x in plan_obj.offsets(np.arange(0, 40, 1.0))] , kap=getattr(plan_obj, 'kap', None) is not None and [round(float(x), 4) for x in plan_obj.kap[:80:2]]), ensure_ascii=False) + "\n")
         rgb, _, term, trunc, info = env.step(cmd)
         step += 1

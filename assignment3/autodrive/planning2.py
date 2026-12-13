@@ -106,6 +106,15 @@ def _obstacles(world, road, vehicles, d_now):
         c, half = (vehicle.d_min + vehicle.d_max) / 2, max((vehicle.d_max - vehicle.d_min) / 2, C.WIDTH_MOTO / 2)
         out.append((None, vehicle.s_near - C.OVERHANG_CAR, max(vehicle.s_far, vehicle.s_near + C.LENGTH_MOTO),
                     c - half, c + half, True))
+    if C.P2_BLIND:
+        # 본 적 없는 곡선 안쪽 차로: 차로 중앙에 차가 있다고 본다(id "blind"는 막혀도 서지 않는다)
+        real = list(out)
+        for s0, s1, side in world.blind_spans(road):
+            if C.P2_BLIND_OUTER > 0 and any((lo_ + hi_) * side < 0 and rear_ < s1 + C.P2_BLIND_OUTER and front_ > s0 - 3.0
+                                            for _, rear_, front_, lo_, hi_, _m in real):
+                continue    # 바깥 차로에 보이는 차가 있다: 보이는 위험이 우선(바깥에 붙었다가 그 차 뒤에 갇혀 섰다, seed 7000015)
+            c = side * W / 2
+            out.append(("blind", s0, s1, c - C.P2_BLIND_HALF, c + C.P2_BLIND_HALF, False))
     return sorted(out, key=lambda o: o[1])
 
 
@@ -167,7 +176,7 @@ def plan2(scene, world, speed):
     result = PathPlan(ss, d, limits, blocked)
     result.lo, result.hi = lo, hi
     result.kap = kap
-    result.track_boxes = {o[0]: (o[3], o[4]) for o in obstacles if o[0] is not None}
+    result.track_boxes = {o[0]: (o[3], o[4]) for o in obstacles if o[0] is not None and o[0] != "blind"}
     m = end
     road_v = C.V_MAX
     d2op = _ops(m, h)[1]
@@ -239,6 +248,7 @@ def _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits):
     hi = np.full(n, limit)
     blocked = False
     new_sides = {}
+    deferred = []
     end = n
     for tid, rear, front, d_lo, d_hi, moto in obstacles:
         s0 = (rear - C.FRONT_X - C.P2_LONG) / (1 - k)
@@ -257,6 +267,15 @@ def _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits):
             ok_left, ok_right = left_hi >= -limit, right_lo <= limit
             if ok_left or ok_right:
                 break
+        if tid == "blind":
+            if not (ok_left or ok_right):
+                continue
+            side = -1 if ok_left and (not ok_right or (d_lo + d_hi) > 0) else 1
+            if s0 <= 0:
+                # 이미 사각 옆이다: 지금보다 안쪽으로만 안 간다
+                left_hi, right_lo = max(left_hi, d_now), min(right_lo, d_now)
+            deferred.append((i0, i1, side, left_hi, right_lo))
+            continue
         if s0 <= 0:
             # 이미 옆: 지금 있는 쪽. 그쪽 경계를 크게 넘었으면 추정이 틀린 것이다(가로지르지 않는다)
             side = -1 if d_now < (d_lo + d_hi) / 2 else 1
@@ -293,6 +312,16 @@ def _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits):
             hi[i0:i1] = np.minimum(hi[i0:i1], left_hi)
         else:
             lo[i0:i1] = np.maximum(lo[i0:i1], right_lo)
+    for i0, i1, side, left_hi, right_lo in deferred:
+        # 사각은 실제 차량을 피할 자리를 빼앗지 않을 때만 쓴다(바깥 차로의 차 뒤에 갇혀 서지 않게)
+        if side < 0:
+            cand = np.minimum(hi[i0:i1], left_hi)
+            if np.all(cand >= lo[i0:i1]):
+                hi[i0:i1] = cand
+        else:
+            cand = np.maximum(lo[i0:i1], right_lo)
+            if np.all(cand <= hi[i0:i1]):
+                lo[i0:i1] = cand
     bad = np.flatnonzero(lo > hi)                         # 통로가 끊기면 그 앞까지만 계획한다
     if len(bad):
         end = min(end, max(int(bad[0]), 2))

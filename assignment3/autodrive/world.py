@@ -159,8 +159,59 @@ class World:
         self._W = scene.road.width
         self._vis = scene.road.s_visible if scene.road.valid else float("inf")
         self._associate(scene.vehicles, t)
+        if C.P2_BLIND:
+            self._blind_mark(scene.road, t)
         self._prune(t, scene.road)
         self._signal(scene.signal, t)
+
+    # ---------- 곡선 안쪽 사각 ----------
+    def _blind_mark(self, road, t):
+        """카메라 화각 안에 들어온 도로 위치(차로별)를 기록한다. 0.5m 칸, 차로 -1(왼쪽)·+1(오른쪽)."""
+        seen = getattr(self, "_seen", None)
+        if seen is None:
+            seen = self._seen = {-1: {}, 1: {}}
+            for side in (-1, 1):                      # 출발: 차 근처는 비어 있다
+                for b in range(-30, 30):
+                    seen[side][b] = t
+        if not road.valid:
+            return
+        top = min(road.s_visible + 3.0, 30.0)
+        ss = np.arange(-3.0, top, 0.5)
+        if not len(ss):
+            return
+        tan = math.tan(math.radians(C.P2_BLIND_ANG))
+        for side in (-1, 1):
+            xy = road.points(ss, side * road.width / 2)
+            x = xy[:, 0] - C.CAM_X
+            ok = (x > 2.0) & (np.abs(xy[:, 1]) <= tan * x)
+            for s_, o in zip(ss, ok):
+                if o:
+                    seen[side][int(math.floor((self.s + s_) * 2))] = t
+
+    def blind_spans(self, road):
+        """내 차 앞 P2_BLIND_AHEAD 안에서 최근 본 적 없는 곡선 안쪽 차로 구간 [(s0, s1, side)] (상대 s)."""
+        seen = getattr(self, "_seen", None)
+        if seen is None or not road.valid or len(road.kappa_s) < 2:
+            return []
+        ss = np.arange(-3.0, C.P2_BLIND_AHEAD, 0.5)
+        kap = np.interp(ss, road.kappa_s, road.kappa_sgn)
+        out, cur = [], None
+        for s_, k in zip(ss, kap):
+            side = 0
+            if abs(k) > C.P2_BLIND_KAPPA:
+                side_ = 1 if k > 0 else -1             # 오른쪽으로 굽으면 안쪽은 오른쪽
+                last = seen[side_].get(int(math.floor((self.s + s_) * 2)))
+                if last is None or self.t - last > C.P2_BLIND_AGE:
+                    side = side_
+            if side and cur is not None and cur[2] == side and s_ - cur[1] <= 0.6:
+                cur[1] = s_ + 0.5
+            else:
+                if cur is not None:
+                    out.append(tuple(cur))
+                cur = [s_, s_ + 0.5, side] if side else None
+        if cur is not None:
+            out.append(tuple(cur))
+        return out
 
     # ---------- 차량 ----------
     @staticmethod
