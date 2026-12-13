@@ -135,6 +135,12 @@ def plan2(scene, world, speed):
             bad = np.flatnonzero(lo[:end] > hi[:end])
             if len(bad):
                 end = max(int(bad[0]), 2)
+        if C.P2_RAMP > 0:
+            # 내 차 바로 앞에서 지금 위치를 벗어난 경계는 '즉시 옆으로 뛰라'는 요구가 된다(seed 7000035: 곡선 속도
+            # 40km/h 아래). 따라갈 수 있는 만큼(r = P2_RAMP·s²)만 경계를 지금 위치에서 벌린다. 비상 정지 검사는 그대로다
+            reach = C.P2_RAMP * ss ** 2
+            lo = np.minimum(lo, d_now + reach)
+            hi = np.maximum(hi, d_now - reach)
         d = _solve(ss, lo, hi, end, d_now, road.heading, kap * C.P2_RACE if C.P2_RACE > 0 else None)
         # 경로가 기울어 있으면 차체 앞 모서리가 그만큼 옆으로 나간다: 다음 회에 통로를 좁힌다
         slope = np.abs(np.gradient(d, h))
@@ -144,14 +150,22 @@ def plan2(scene, world, speed):
     result.track_boxes = {o[0]: (o[3], o[4]) for o in obstacles if o[0] is not None}
     m = end
     d2op = _ops(m, h)[1]
+    look = min(max(C.LOOK_K * v, C.LOOK_MIN), C.LOOK_MAX)
+    win = max(int(round(look / h)), 1) if C.P2_V_AVG else 1
+
+    def smooth(x):
+        # 제어기가 따라가는 구간(주시 거리) 평균 곡률: 경로 한 점의 순간 곡률로 속도를 정하지 않는다
+        if win <= 1 or len(x) < 2:
+            return x
+        return np.convolve(x, np.ones(win) / win, mode="same")
 
 
     # 속도: 도로 곡률 + 경로 곡률(d''). 제동 거리 안만
     if C.P2_RACE > 0:
         # 곡선 속도도 실제 경로 곡률로(도로가 굽은 곳만, 차로 변경 휨은 아래 path 규칙)
-        kp = np.abs(kap[1:m - 1] + (d2op @ d[:m] if m > 2 else 0.0))
+        kp = np.abs(smooth(kap[1:m - 1] + (d2op @ d[:m] if m > 2 else 0.0)))
         sk = ss[1:m - 1]
-        bent = np.abs(kap[1:m - 1]) > C.P2_KAPPA_BENT
+        bent = (np.abs(kap[1:m - 1]) > C.P2_KAPPA_BENT) & (sk >= C.P2_V_SKIP)
         if bent.any():
             v2 = (C.P2_A_CURVE or C.A_LAT_CURVE) / np.maximum(kp[bent], 1e-4) + 2 * C.CURVE_DECEL * np.maximum(sk[bent] - C.CURVE_LEAD, 0.0)
             limits["curve"] = float(math.sqrt(v2.min()))
@@ -167,10 +181,11 @@ def plan2(scene, world, speed):
         kappa = road.curvature_max(0.0, max(road.s_visible, 8.0))
         limits["curve"] = math.sqrt(C.A_LAT_CURVE / max(kappa, 1e-4))
     if m > 4:
-        dd = np.abs(d2op @ d[:m])
+        dd = np.abs(smooth(d2op @ d[:m]))
         if C.P2_RACE > 0:
             dd = np.where(np.abs(kap[1:m - 1]) > C.P2_KAPPA_BENT, 0.0, dd)
         sk = ss[1:m - 1]
+        dd = np.where(sk < C.P2_V_SKIP, 0.0, dd)
         v2 = C.P2_A_PATH / np.maximum(dd, 1e-4) + 2 * C.P2_PATH_DECEL * np.maximum(sk - C.P2_PATH_LEAD, 0.0)
         limits["path"] = float(math.sqrt(v2.min()))
     if not road.valid:
@@ -206,7 +221,11 @@ def _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits):
             # 이미 옆: 지금 있는 쪽. 그쪽 경계를 크게 넘었으면 추정이 틀린 것이다(가로지르지 않는다)
             side = -1 if d_now < (d_lo + d_hi) / 2 else 1
             need = d_now - left_hi if side < 0 else right_lo - d_now
-            if need > C.CROSS_MAX:
+            if C.P2_ALONG_HOLD and need > 0:
+                # 이미 옆에 있는 차: 지금 위치에서 더 벌어지라고 요구하지 않는다(즉시 점프 → 곡선 속도 급감, seed 7000035).
+                # 그 차 쪽으로 다가가지만 않으면 된다. 정말 붙었으면 비상 정지 검사가 막는다
+                left_hi, right_lo = max(left_hi, d_now), min(right_lo, d_now)
+            elif need > C.CROSS_MAX:
                 if not C.P2_HOLD_SIDE:
                     continue
                 # 이미 옆인데 경계 안쪽에 있다: 무시하지 않고(seed 7000024 충돌) 지금 위치보다 그 차 쪽으로는 가지 않는다
