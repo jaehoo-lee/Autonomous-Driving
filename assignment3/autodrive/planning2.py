@@ -148,11 +148,22 @@ def plan2(scene, world, speed):
             reach = C.P2_RAMP * ss ** 2
             lo = np.minimum(lo, d_now + reach)
             hi = np.maximum(hi, d_now - reach)
+        prev = None
+        if C.P2_STITCH > 0 and getattr(world, "_p2_prev", None) is not None:
+            # 지난 프레임 경로를 지금 위치 기준으로 옮겨 기준으로 삼는다(Apollo trajectory stitching).
+            # 매 프레임 새로 풀면서 생기는 출렁임 → 순간 급한 휨 → 감속을 줄인다. 통로는 그대로 지킨다
+            ps, pss, pd, pend = world._p2_prev
+            shift = world.s - ps
+            q = ss + shift
+            ok = (q >= C.P2_STITCH_SKIP) & (q <= pss[max(pend - 1, 0)])
+            if ok.any() and 0.0 <= shift < 10.0:
+                prev = (np.where(ok, C.P2_STITCH, 0.0), np.interp(q, pss, pd))
         d = _solve(ss, lo, hi, end, d_now, road.heading, kap * C.P2_RACE if C.P2_RACE > 0 else None,
-                   kap_full=kap if C.P2_MINT else None)
+                   kap_full=kap if C.P2_MINT else None, prev=prev)
         # 경로가 기울어 있으면 차체 앞 모서리가 그만큼 옆으로 나간다: 다음 회에 통로를 좁힌다
         slope = np.abs(np.gradient(d, h))
     world._p2_sides = new_sides
+    world._p2_prev = (world.s, ss, d, end)
     result = PathPlan(ss, d, limits, blocked)
     result.lo, result.hi = lo, hi
     result.track_boxes = {o[0]: (o[3], o[4]) for o in obstacles if o[0] is not None}
@@ -269,9 +280,9 @@ def _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits):
     return lo, hi, end, blocked, new_sides
 
 
-def _solve(ss, lo, hi, end, d_now, heading, kap=None, kap_full=None):
+def _solve(ss, lo, hi, end, d_now, heading, kap=None, kap_full=None, prev=None):
     if kap_full is None or end <= 4:
-        return _solve1(ss, lo, hi, end, d_now, heading, kap)
+        return _solve1(ss, lo, hi, end, d_now, heading, kap, prev=prev)
     # 최소 시간 근사(P2_MINT): 감속이 안 걸리는 곡률(κ* = a/V_MAX²)까지는 거의 공짜, 넘는 곡률에 큰 벌점.
     # 반복 재가중 최소제곱: 넘은 곳의 d'' 무게를 키워 다시 푼다
     h = ss[1] - ss[0]
@@ -280,7 +291,7 @@ def _solve(ss, lo, hi, end, d_now, heading, kap=None, kap_full=None):
     rw = np.full(m - 2, C.P2_MINT_FREE)
     d = None
     for _ in range(C.P2_MINT_ITERS):
-        d = _solve1(ss, lo, hi, end, d_now, heading, kap, row_w=rw)
+        d = _solve1(ss, lo, hi, end, d_now, heading, kap, row_w=rw, prev=prev)
         _, d2 = _ops(m, h)
         kt = np.abs(kap_full[1:m - 1] + d2 @ d[:m])
         over = np.maximum(kt / kstar - 1.0, 0.0)
@@ -288,7 +299,7 @@ def _solve(ss, lo, hi, end, d_now, heading, kap=None, kap_full=None):
     return d
 
 
-def _solve1(ss, lo, hi, end, d_now, heading, kap=None, row_w=None):
+def _solve1(ss, lo, hi, end, d_now, heading, kap=None, row_w=None, prev=None):
     """통로 [lo, hi] 안에서 1·2·3차 차분 최소. 경계는 넘은 점만 큰 무게로 경계에 묶어 다시 푼다."""
     h = ss[1] - ss[0]
     n, m = len(ss), end
@@ -298,8 +309,12 @@ def _solve1(ss, lo, hi, end, d_now, heading, kap=None, row_w=None):
     rw = np.ones(m - 2) if row_w is None else row_w
     if row_w is not None:     # d'' 항을 행마다 다른 무게로
         base = base - C.P2_W2 * d2.T @ d2 + C.P2_W2 * d2.T @ (rw[:, None] * d2)
-    matrix0 = base + np.diag(wref)
     rhs0 = wref * C.D_PREF
+    if prev is not None:
+        pw, pt = prev[0][:m], prev[1][:m]
+        wref = wref + pw
+        rhs0 = rhs0 + pw * pt
+    matrix0 = base + np.diag(wref)
     if kap is not None and m > 2:
         rhs0 = rhs0 - C.P2_W2 * d2.T @ (rw * kap[1:m - 1])     # 최소화 대상: (도로 곡률 + d'')²
     anchor_w = np.zeros(m)
