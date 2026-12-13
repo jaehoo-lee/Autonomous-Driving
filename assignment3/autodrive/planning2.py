@@ -82,12 +82,19 @@ def _obstacles(world, road, vehicles, d_now):
             # 곡선에서 직사각형 앞뒤 모서리는 차로 중심선보다 바깥으로 L²κ/8 나온다. 내 차도 앞 모서리가
             # 내 경로보다 바깥으로 FRONT_X²κ/2 나간다. 둘 다 곡선 바깥쪽(오른쪽으로 굽으면 왼쪽)으로 넓힌다
             kap = float(np.interp((rear + front) / 2, road.kappa_s, road.kappa_sgn))
-            bulge = ((front - rear) ** 2 / 8 + C.FRONT_X ** 2 / 2) * abs(kap)
+            length = front - rear
+            veh = length ** 2 / 8 if length >= C.WM_BULGE_MINLEN else 0.0   # 짧은 차·오토바이는 몇 cm라 뺀다
+            bulge = (veh + C.WM_BULGE_EGO * C.FRONT_X ** 2 / 2) * abs(kap)
             bulge = min(bulge, C.WM_BULGE_MAX)
             if kap > 0:
                 lo -= bulge
             else:
                 hi += bulge
+        if moto and C.P2_MOTO_STEADY >= 0:
+            # 차로 중앙(±0.6m)에 있는 오토바이는 흔들려도 ±0.55m 안이다(facts 8절): 작은 여유. 벗어나 있으면 차로 변경 중
+            c = (lo + hi) / 2
+            if abs(abs(c) - W / 2) < C.P2_MOTO_LANE_TOL:
+                moto = 2
         boxes.append((rear, front, lo, hi))
         out.append((track.track_id, rear, front, lo, hi, moto))
     for vehicle in vehicles:
@@ -141,7 +148,8 @@ def plan2(scene, world, speed):
             reach = C.P2_RAMP * ss ** 2
             lo = np.minimum(lo, d_now + reach)
             hi = np.maximum(hi, d_now - reach)
-        d = _solve(ss, lo, hi, end, d_now, road.heading, kap * C.P2_RACE if C.P2_RACE > 0 else None)
+        d = _solve(ss, lo, hi, end, d_now, road.heading, kap * C.P2_RACE if C.P2_RACE > 0 else None,
+                   kap_full=kap if C.P2_MINT else None)
         # 경로가 기울어 있으면 차체 앞 모서리가 그만큼 옆으로 나간다: 다음 회에 통로를 좁힌다
         slope = np.abs(np.gradient(d, h))
     world._p2_sides = new_sides
@@ -210,8 +218,9 @@ def _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits):
         i0, i1 = max(int(math.floor(s0 / h)), 0), min(int(math.ceil(s1 / h)) + 1, n)
         tilt = min(C.FRONT_X * float(slope[i0:i1].max()), C.P2_SLOPE_CAP) if i1 > i0 else 0.0
         # 여유는 원하는 값(기울기·오토바이 포함)부터 최소값까지 줄여 가며 지나갈 쪽이 생기는지 본다
-        for clear in (C.P2_CLEAR + (C.P2_CLEAR_MOTO if moto else 0.0) + tilt,
-                      C.P2_CLEAR + (C.P2_CLEAR_MOTO if moto else 0.0),
+        extra = C.P2_MOTO_STEADY if moto == 2 else (C.P2_CLEAR_MOTO if moto else 0.0)
+        for clear in (C.P2_CLEAR + extra + tilt,
+                      C.P2_CLEAR + extra,
                       C.P2_CLEAR_MIN):
             left_hi = d_lo - C.P2_EGO_HALF - clear            # 왼쪽으로 지날 때 내 d 상한
             right_lo = d_hi + C.P2_EGO_HALF + clear           # 오른쪽으로 지날 때 하한
@@ -260,17 +269,39 @@ def _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits):
     return lo, hi, end, blocked, new_sides
 
 
-def _solve(ss, lo, hi, end, d_now, heading, kap=None):
+def _solve(ss, lo, hi, end, d_now, heading, kap=None, kap_full=None):
+    if kap_full is None or end <= 4:
+        return _solve1(ss, lo, hi, end, d_now, heading, kap)
+    # 최소 시간 근사(P2_MINT): 감속이 안 걸리는 곡률(κ* = a/V_MAX²)까지는 거의 공짜, 넘는 곡률에 큰 벌점.
+    # 반복 재가중 최소제곱: 넘은 곳의 d'' 무게를 키워 다시 푼다
+    h = ss[1] - ss[0]
+    m = end
+    kstar = (C.P2_A_CURVE or C.A_LAT_CURVE) / C.V_MAX ** 2
+    rw = np.full(m - 2, C.P2_MINT_FREE)
+    d = None
+    for _ in range(C.P2_MINT_ITERS):
+        d = _solve1(ss, lo, hi, end, d_now, heading, kap, row_w=rw)
+        _, d2 = _ops(m, h)
+        kt = np.abs(kap_full[1:m - 1] + d2 @ d[:m])
+        over = np.maximum(kt / kstar - 1.0, 0.0)
+        rw = C.P2_MINT_FREE + C.P2_MINT_W * over ** 2
+    return d
+
+
+def _solve1(ss, lo, hi, end, d_now, heading, kap=None, row_w=None):
     """통로 [lo, hi] 안에서 1·2·3차 차분 최소. 경계는 넘은 점만 큰 무게로 경계에 묶어 다시 푼다."""
     h = ss[1] - ss[0]
     n, m = len(ss), end
     lo_u, hi_u = lo[:m], hi[:m]
     base, d2 = _ops(m, h)
     wref = np.full(m, C.P2_WREF)
+    rw = np.ones(m - 2) if row_w is None else row_w
+    if row_w is not None:     # d'' 항을 행마다 다른 무게로
+        base = base - C.P2_W2 * d2.T @ d2 + C.P2_W2 * d2.T @ (rw[:, None] * d2)
     matrix0 = base + np.diag(wref)
     rhs0 = wref * C.D_PREF
     if kap is not None and m > 2:
-        rhs0 = rhs0 - C.P2_W2 * d2.T @ kap[1:m - 1]     # 최소화 대상: (도로 곡률 + d'')²
+        rhs0 = rhs0 - C.P2_W2 * d2.T @ (rw * kap[1:m - 1])     # 최소화 대상: (도로 곡률 + d'')²
     anchor_w = np.zeros(m)
     anchor_t = np.zeros(m)
     anchor_w[0], anchor_t[0] = 1e6, d_now
