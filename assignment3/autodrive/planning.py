@@ -259,7 +259,8 @@ def finish(result, scene, world, d_now, limits):
         ahead = rear - C.FRONT_X
         if ahead < -0.5 or ahead > 30.0:
             continue
-        lo, hi = track.box(d_now)
+        boxes = getattr(result, "track_boxes", None)
+        lo, hi = boxes[track.track_id] if boxes and track.track_id in boxes else track.box(d_now)
         path = result.offset(rear)
         if lo < path + C.CAR_HALF_WIDTH + 0.25 and hi > path - C.CAR_HALF_WIDTH - 0.25:
             limits["track_on_path"] = min(limits.get("track_on_path", C.V_MAX),

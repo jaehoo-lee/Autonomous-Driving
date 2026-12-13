@@ -65,10 +65,12 @@ class RoadModel:
         theta = np.unwrap(np.arctan2(self.tan[:, 1], self.tan[:, 0]))
         if len(theta) >= 3:
             kappa = np.diff(theta) / ((self.seg_len[:-1] + self.seg_len[1:]) / 2)
-            self.kappa = np.abs(np.convolve(kappa, np.ones(5) / 5, mode="same"))
+            self.kappa_sgn = np.convolve(kappa, np.ones(5) / 5, mode="same")   # 오른쪽으로 굽으면 +
+            self.kappa = np.abs(self.kappa_sgn)
             self.kappa_s = self.s[1:-1]
         else:
             self.kappa, self.kappa_s = np.zeros(1), np.zeros(1)
+            self.kappa_sgn = np.zeros(1)
 
     def _project_raw(self, xs, ys, s_nodes):
         q = np.stack([np.atleast_1d(np.asarray(xs, float)), np.atleast_1d(np.asarray(ys, float))], 1)[:, None, :]
