@@ -157,6 +157,7 @@ class World:
                 track.p_c += (C.KF_Q_C_MOTO if moto else C.KF_Q_C) * self.dt
         self._road_valid = scene.road.valid
         self._W = scene.road.width
+        self._vis = scene.road.s_visible if scene.road.valid else float("inf")
         self._associate(scene.vehicles, t)
         self._prune(t, scene.road)
         self._signal(scene.signal, t)
@@ -204,6 +205,9 @@ class World:
             full = [v for v in group if self._full(v)]
             if not full or min(v.s_near for v in full) < 3.0:
                 continue                               # 전체가 보일 때만 새로 기억한다
+            near = min(v.s_near for v in full)
+            if C.WM_NEW_MAX > 0 and (near > C.WM_NEW_MAX or near > self._vis + C.WM_NEW_VIS_MARGIN):
+                continue    # 도로 모양을 모르는 먼 곳(곡선 너머 직선 연장)의 검출은 위치가 2m씩 틀린다: 가까워지면 새로 기억(seed 7000014 27초 유령)
             track = Track(self._next_id, self.s + min(v.s_near for v in full),
                           min(v.d_min for v in full), max(v.d_max for v in full), t, seen=0)
             track.spans = [track.d_max - track.d_min]
