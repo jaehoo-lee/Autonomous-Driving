@@ -169,6 +169,7 @@ def plan2(scene, world, speed):
     result.kap = kap
     result.track_boxes = {o[0]: (o[3], o[4]) for o in obstacles if o[0] is not None}
     m = end
+    road_v = C.V_MAX
     d2op = _ops(m, h)[1]
     look = min(max(C.LOOK_K * v, C.LOOK_MIN), C.LOOK_MAX)
     win = max(int(round(look / h)), 1) if C.P2_V_AVG else 1
@@ -190,6 +191,9 @@ def plan2(scene, world, speed):
         if bent.any():
             v2 = (C.P2_A_CURVE or C.A_LAT_CURVE) / np.maximum(kp[bent], 1e-4) + 2 * C.CURVE_DECEL * np.maximum(sk[bent] - C.CURVE_LEAD, 0.0)
             limits["curve"] = float(math.sqrt(v2.min()))
+            kr = np.abs(kap[1:m - 1])[bent]       # 도로 곡률만으로의 상한(경로 휨 몫을 뺀 것): 이건 미루지 않는다
+            road_v = float(math.sqrt(((C.P2_A_CURVE or C.A_LAT_CURVE) / np.maximum(kr, 1e-4)
+                                      + 2 * C.CURVE_DECEL * np.maximum(sk[bent] - C.CURVE_LEAD, 0.0)).min()))
         else:
             limits["curve"] = C.V_MAX
     elif C.CURVE_PROFILE:
@@ -209,6 +213,20 @@ def plan2(scene, world, speed):
         dd = np.where(sk < C.P2_V_SKIP, 0.0, dd)
         v2 = C.P2_A_PATH / np.maximum(dd, 1e-4) + 2 * C.P2_PATH_DECEL * np.maximum(sk - C.P2_PATH_LEAD, 0.0)
         limits["path"] = float(math.sqrt(v2.min()))
+    if C.P2_DEBOUNCE > 1:
+        # 곡선·경로 감속은 N프레임 넘게 이어질 때만: 한두 프레임 튐도 제동이 세서(약 70m/s²) 그대로 감속이 된다
+        # (seed 7000014 21.28초: 한 프레임 20km/h 명령에 83→57km/h). 지난 N프레임 중 가장 높은 값을 쓴다
+        hist = getattr(world, "_p2_lim_hist", None)
+        if hist is None:
+            hist = world._p2_lim_hist = {}
+        for key in ("curve", "path"):
+            h = hist.setdefault(key, [])
+            h.append(limits.get(key, C.V_MAX))
+            del h[:-C.P2_DEBOUNCE]
+            if key in limits:
+                limits[key] = max(h)
+                if key == "curve" and C.P2_DEBOUNCE_ROAD:
+                    limits[key] = min(limits[key], road_v)     # 도로 자체 곡률 감속은 즉시
     if not road.valid:
         limits["no_road"] = C.V_NO_ROAD
     return finish(result, scene, world, d_now, limits)
