@@ -8,6 +8,7 @@
 결과: data/pass/runs/<이름>.json
 """
 import argparse
+import math
 import collections
 import json
 import os
@@ -24,12 +25,31 @@ sys.path.insert(0, str(A3 / "env"))
 sys.path.insert(0, str(A3 / "tools" / "drive"))
 
 import eval_drive  # noqa: E402
+import numpy as np  # noqa: E402
 
 OUT = A3 / "data" / "pass" / "runs"
 
 
 TRUTH_MOTION = os.environ.get("PASS_TRUTH_MOTION") == "1"
-TRUTH_ROAD = os.environ.get("PASS_TRUTH_ROAD") == "1"     # 진단 전용: 도로·내 위치를 정답으로(차량 검출은 카메라 그대로)
+TRUTH_ROAD = os.environ.get("PASS_TRUTH_ROAD", "")   # 진단 전용(차량 검출은 카메라 그대로)
+# "1": 도로 모양·내 위치 모두 정답 / "pose": 카메라 도로 모양 + 정답 내 위치(d, 방향) / "shape": 정답 모양 + 카메라 내 위치
+
+
+def _repose(road, d_target, h_target):
+    """도로 꺾은선을 내 차 원점으로 돌리고 옆으로 밀어 offset·heading을 맞춘다(모양은 그대로)."""
+    from autodrive.perception.scene import RoadModel
+    pts = road.pts
+    for _ in range(3):
+        cur = RoadModel(road.valid, road.width, pts, s_visible=road.s_visible, samples=road.samples)
+        dth = cur.heading - h_target
+        c, s_ = math.cos(dth), math.sin(dth)
+        pts = pts @ np.array([[c, s_], [-s_, c]])
+        cur = RoadModel(road.valid, road.width, pts, s_visible=road.s_visible, samples=road.samples)
+        probe = RoadModel(road.valid, road.width, pts + np.array([0.0, 0.1]), s_visible=road.s_visible)
+        gain = (probe.offset - cur.offset) / 0.1
+        if abs(gain) > 1e-3:
+            pts = pts + np.array([0.0, (d_target - cur.offset) / gain])
+    return RoadModel(road.valid, road.width, pts, s_visible=road.s_visible, samples=road.samples)
 
 
 def run(seed):
@@ -53,6 +73,7 @@ def run(seed):
         cl = v2_gt.Centerline(RoadGeometry(env.track, env.half_width))
         hw = float(env.half_width)
         gt = {"hint": 0}
+        errlog = []
 
         def truth_road(labels, motion, dt):
             hull = env.car.hull
@@ -61,7 +82,41 @@ def run(seed):
             fwd, right = np.array((-math.sin(a), math.cos(a))), np.array((math.cos(a), math.sin(a)))
             s_mod, _, gt["hint"] = cl.project(pos, gt["hint"])
             return v2_gt.road_model(cl, pos, fwd, right, s_mod, hw)
-        driver.parser._road = truth_road
+        if TRUTH_ROAD == "1":
+            driver.parser._road = truth_road
+        else:
+            cam_road = driver.parser._road
+
+            def mixed(labels, motion, dt):
+                cam = cam_road(labels, motion, dt)
+                tru = truth_road(labels, motion, dt)
+                if TRUTH_ROAD == "cam":
+                    # 측정 전용: 카메라 도로 그대로 쓰고 정답과의 차이를 남긴다
+                    def ylat(r, x):
+                        return float(np.interp(x, r.pts[:, 0], r.pts[:, 1])) if len(r.pts) > 1 else 0.0
+                    errlog.append(dict(t=round(len(errlog) * 0.02, 2), valid=bool(cam.valid), vis=round(float(cam.s_visible), 1),
+                                       d=[round(cam.offset, 2), round(tru.offset, 2)], h=round(math.degrees(cam.heading - tru.heading), 1),
+                                       y=[round(ylat(cam, x) - ylat(tru, x), 2) for x in (3, 6, 10, 15)],
+                                       k=[round(float(np.interp(x, cam.kappa_s, cam.kappa_sgn)), 3) for x in (3, 8, 15)]
+                                         + [round(float(np.interp(x, tru.kappa_s, tru.kappa_sgn)), 3) for x in (3, 8, 15)],
+                                       on=bool(env._on_road()), v=round(env.vehicle_state()["speed_kmh"])))
+                    return cam
+                if TRUTH_ROAD == "near":
+                    # 정답 모양·위치지만 카메라가 본 거리까지만(그 너머는 직선으로 이어짐, 유효 여부도 카메라 그대로)
+                    from autodrive.perception.scene import RoadModel
+                    vis = max(cam.s_visible, 4.0)
+                    keep = tru.pts[:, 0] <= vis + 1.0
+                    if keep.sum() < 3:
+                        keep[:3] = True
+                    return RoadModel(cam.valid, tru.width, tru.pts[keep], s_visible=cam.s_visible)
+                if TRUTH_ROAD == "pose":
+                    if not cam.valid:
+                        return cam
+                    return _repose(cam, tru.offset, tru.heading)
+                out = _repose(tru, cam.offset, cam.heading)
+                out.valid = cam.valid or True
+                return out
+            driver.parser._road = mixed
     reasons = collections.Counter()
     slow, dips, high = 0, 0, False
     slow_by = collections.Counter()
@@ -95,6 +150,9 @@ def run(seed):
         if term or trunc:
             break
     total = sum(reasons.values())
+    if TRUTH_ROAD == "cam":
+        (A3 / "data" / "pass" / "roaderr").mkdir(exist_ok=True)
+        (A3 / "data" / "pass" / "roaderr" / f"{seed}.jsonl").write_text("\n".join(json.dumps(e) for e in errlog), encoding="utf-8")
     return dict(seed=seed, weather=env.scenario["weather"], width=round(2 * env.half_width, 2), end=info["termination_reason"],
                 lap=info["lap_time"], progress=round(info["progress"], 1), lane=round(info["lane_reward"], 2),
                 col=info["collision_count"], red=info["traffic_violations"], slow=round(slow * 0.02, 1), dips=dips, slow_by={k: round(v * 0.02, 1) for k, v in slow_by.most_common()},

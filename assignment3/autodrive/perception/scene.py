@@ -200,6 +200,7 @@ class SceneParser:
         self.previous: Optional[RoadModel] = None
         self.lost_time = 0.0
         self.lost_distance = 0.0
+        self.flip_count = 0
         self.last_edges, self.last_scene, self.last_road, self.last_vehicles = [], None, None, []
 
     # ---------- 도로 ----------
@@ -307,6 +308,17 @@ class SceneParser:
                     centers, weights, ss = centers[keep], weights[keep], ss[keep]
             if np.ptp(ss) >= 5.0:
                 model = self._fit(prior, centers, weights, ss)
+                if C.ROAD_FLIP_GUARD > 0 and self.previous is not None and model is not None and self._flipped(prior, model):
+                    # 헤어핀 안에서 앞 6~12m 굽음이 방금 본 것과 반대로 뒤집혔다(한쪽 끝만 보인 중심점이 원을 따라
+                    # 잘못 놓인 경우가 많다). 양 끝이 다 보인 중심점만으로 다시 맞추고, 그래도 뒤집히면 이번 관측을 버린다
+                    full = weights >= 1.0
+                    model = None
+                    if full.sum() >= C.FIT_MIN_POINTS and np.ptp(ss[full]) >= 5.0:
+                        model = self._fit(prior, centers[full], weights[full], ss[full])
+                        if self._flipped(prior, model):
+                            model = None
+                    if model is None:
+                        self.flip_count += 1
         if model is None:
             # 못 본 동안은 이전 중심선을 내 차 움직임만큼 옮겨 쓴다. 그 오차는 시간보다 달린 거리만큼 쌓인다.
             # C.ROAD_LOST_DISTANCE > 0이면 그 거리 안에서는 시간이 지나도 믿는다(실험, seed 7000004·7000024)
@@ -322,6 +334,16 @@ class SceneParser:
         self._update_prediction(model)
         self.previous = model
         return model
+
+    @staticmethod
+    def _flipped(prior, model):
+        lo, hi = C.ROAD_FLIP_RANGE
+        kp = np.interp(np.arange(lo, hi, 1.0), prior.kappa_s, prior.kappa_sgn)
+        km = np.interp(np.arange(lo, hi, 1.0), model.kappa_s, model.kappa_sgn)
+        if prior.s_visible < lo:
+            return False
+        bad = (np.sign(kp) != np.sign(km)) & (np.abs(kp) > C.ROAD_FLIP_GUARD) & (np.abs(km) > C.ROAD_FLIP_GUARD)
+        return bool(bad.mean() > 0.5)
 
     def _fit(self, prior, centers, weights, ss):
         s_hi = min(max(ss.max(), prior.s_visible) + C.GRID_AHEAD, C.GRID_MAX)
