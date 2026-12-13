@@ -19,6 +19,17 @@ def drive_fn(pkg, device='cuda'):
     """Same calls as <pkg>/controller.py. Returns (reset, act)."""
     sys.path.insert(0, pkg)
     from pathlib import Path
+    if (Path(pkg) / 'models' / 'policy2.pt').exists():
+        from rlpkg.driver import Driver
+        d = Driver(pkg, device=device, warmup=3, benchmark=False); d.k = 0
+
+        def reset2():
+            d.reset(); d.k = 0
+
+        def act2(rgb, v, st):
+            d.k += 1
+            return (*d.act(rgb, v, st, d.k - 1), '')
+        return reset2, act2
     from rlpkg.segnet import SegModel
     from rlpkg.student import StudentPolicy, EnsemblePolicy
     from rlpkg.guard import Guard, SteerGuard

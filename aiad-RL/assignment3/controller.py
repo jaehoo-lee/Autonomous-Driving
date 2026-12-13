@@ -1,7 +1,7 @@
-"""RL submission controller: SegNet (camera -> class map) -> student policy distilled from an RL teacher.
+"""Submission controller: SegNet (camera -> class map) -> recurrent policy -> red-signal guard.
 
 stdin : one JSON per frame {"rgb": Base64, "step", "time", "speed_kmh", "steering_deg", ...}
-stdout: [steer -30..30, speed 0..100] only. Logs go to stderr.
+stdout: [steer -30..30, speed 0..100] only. Logs go to stderr. Local debug metrics in the packet are not read.
 """
 import base64
 import json
@@ -24,13 +24,17 @@ finished = False
 
 
 def receive():
+    """Keep only the newest frame. The frame number drives the decision rate and the guard timers."""
     global latest, finished
+    count = 0
     try:
         for line in sys.stdin:
             packet = json.loads(line)
             rgb = np.frombuffer(base64.b64decode(packet["rgb"]), dtype=np.uint8).reshape(180, 320, 3).copy()
+            step = int(packet.get("step", count))
+            count += 1
             with condition:
-                latest = (rgb, float(packet["speed_kmh"]), float(packet["steering_deg"]))
+                latest = (rgb, float(packet["speed_kmh"]), float(packet["steering_deg"]), step)
                 condition.notify()
     finally:
         with condition:
@@ -41,45 +45,37 @@ def receive():
 def emit(steer, speed):
     steer = float(steer) if math.isfinite(steer) else 0.0
     speed = float(speed) if math.isfinite(speed) else 0.0
-    steer = min(30.0, max(-30.0, steer))
-    speed = min(100.0, max(0.0, speed))
-    print(json.dumps([steer, speed], allow_nan=False), flush=True)
+    print(json.dumps([min(30.0, max(-30.0, steer)), min(100.0, max(0.0, speed))], allow_nan=False), flush=True)
 
 
 def main():
     global latest
     t0 = time.perf_counter()
-    from rlpkg.segnet import SegModel
-    from rlpkg.student import StudentPolicy, EnsemblePolicy
-    from rlpkg.guard import Guard, SteerGuard
-    guard = Guard()
-    sguard = SteerGuard()
-    seg = SegModel(HERE / "models" / "segnet.pt")
-    ens = sorted((HERE / "models").glob("student_e*.pt"))
-    policy = EnsemblePolicy(ens, seg.device) if ens else StudentPolicy(HERE / "models" / "student.pt", seg.device)
-    blank = np.zeros((180, 320, 3), np.uint8)
-    for _ in range(10):
-        policy.act(seg.predict(blank), 0.0, 0.0)
-    policy.reset()
-    print(f"[controller] ready in {time.perf_counter() - t0:.1f}s on {seg.device}", file=sys.stderr, flush=True)
+    from rlpkg.driver import Driver
+    driver = Driver(HERE)
+    print(f"[controller] ready in {time.perf_counter() - t0:.1f}s on {driver.seg.device}", file=sys.stderr, flush=True)
     threading.Thread(target=receive, daemon=True).start()
-    frames = 0
+    spent, frames, errors = 0.0, 0, 0
     while True:
         with condition:
             condition.wait_for(lambda: latest is not None or finished)
             if latest is None:
                 return
-            rgb, speed_kmh, steering_deg = latest
+            rgb, speed_kmh, steering_deg, step = latest
             latest = None
+        t = time.perf_counter()
         try:
-            m = seg.predict(rgb)
-            steer, speed = policy.act(m, speed_kmh, steering_deg)
-            steer, speed, _ = guard.command(sguard, m, speed_kmh, steering_deg, steer, speed)
+            steer, speed = driver.act(rgb, speed_kmh, steering_deg, step)
         except Exception as error:  # never crash the run
-            print(f"[controller] error {error!r}", file=sys.stderr, flush=True)
+            errors += 1
+            if errors < 20:
+                print(f"[controller] error {error!r}", file=sys.stderr, flush=True)
             steer, speed = 0.0, 10.0
-        frames += 1
         emit(steer, speed)
+        spent += time.perf_counter() - t
+        frames += 1
+        if frames % 500 == 0:
+            print(f"[controller] {frames} frames, mean {spent / frames * 1e3:.2f} ms", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":
