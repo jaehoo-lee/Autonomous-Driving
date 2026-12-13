@@ -197,3 +197,8 @@ P2_EDGE_PERC = 0.35        # 내 횡위치 인식 오차 여유
 P2_WHEEL_X = 1.6           # 앞뒤 바퀴의 차 중심에서 앞뒤 거리
 P2_RACE = 0.0              # 1: 경로 곡률(도로 곡률 + d'')을 최소화해 코너를 편다
 P2_KAPPA_BENT = 0.01       # 이보다 굽은 곳을 '곡선'으로 본다
+# 3차: 곡선 여유·Pure Pursuit 안쪽 깎기 보정
+P2_CURVE_EDGE = 0.0        # 곡선에서 도로 끝 여유를 이만큼 더
+P2_A_CURVE = 0.0           # >0: P2_RACE 곡선 속도에 A_LAT_CURVE 대신
+PP_SAG = 0.0               # >0: Pure Pursuit 원호가 경로에서 이보다 벗어나면 주시 거리를 줄인다(m)
+PP_LOOK_MIN = 4.0

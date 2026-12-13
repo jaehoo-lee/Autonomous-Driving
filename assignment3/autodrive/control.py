@@ -4,12 +4,16 @@
 """
 import math
 
+import numpy as np
+
 from . import config as C
 
 
 def pursuit(road, plan, speed):
     """목표 경로 위 주시점을 향하는 조향 명령(도, 오른쪽 +)."""
     look = min(max(C.LOOK_K * speed, C.LOOK_MIN), C.LOOK_MAX)
+    if C.PP_SAG > 0:
+        look = _limit_sag(road, plan, look)
     s_aim = C.REAR_AXLE_X + look
     x, y = road.point(s_aim, plan.offset(s_aim))
     x, y = float(x), float(y)
@@ -18,6 +22,24 @@ def pursuit(road, plan, speed):
     alpha = math.atan2(y, dx)
     delta = math.atan(2 * C.WHEELBASE * math.sin(alpha) / distance)
     return delta / C.STEER_LIMIT_RAD * C.STEER_COMMAND_MAX, (x, y)
+
+
+def _limit_sag(road, plan, look):
+    """주시점이 멀면 Pure Pursuit의 원호가 굽은 경로 안쪽을 깎는다(facts 7.9). 원호와 경로의 차이가
+    PP_SAG 이하가 될 때까지 주시 거리를 줄인다(최소 PP_LOOK_MIN)."""
+    while True:
+        s_aim = C.REAR_AXLE_X + look
+        ss = C.REAR_AXLE_X + np.linspace(0.5, look, 8)
+        offs = np.array([plan.offset(v) for v in ss])
+        pts = road.points(ss, offs)
+        gx, gy = road.point(s_aim, plan.offset(s_aim))
+        dx, dist2 = gx - C.REAR_AXLE_X, (gx - C.REAR_AXLE_X) ** 2 + gy ** 2
+        k = 2 * gy / max(dist2, 1e-6)                       # 뒷바퀴 축에서 주시점까지 원호 곡률
+        xr = pts[:, 0] - C.REAR_AXLE_X
+        sag = float(np.max(np.abs(pts[:, 1] - k * xr ** 2 / 2)))
+        if sag <= C.PP_SAG or look <= C.PP_LOOK_MIN:
+            return look
+        look = max(look * 0.85, C.PP_LOOK_MIN)
 
 
 def safe_command(steer, speed_kmh):

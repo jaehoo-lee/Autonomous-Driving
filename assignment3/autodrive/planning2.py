@@ -107,7 +107,7 @@ def plan2(scene, world, speed):
     obstacles = _obstacles(world, road, scene.vehicles, d_now)
     slope = np.zeros(n)
     kap = np.zeros(n)
-    if C.P2_RACE > 0 and len(road.kappa_s) > 1:
+    if (C.P2_RACE > 0 or C.P2_CURVE_EDGE > 0) and len(road.kappa_s) > 1:
         # 도로 곡률(오른쪽 +)을 격자에. 실제 달리는 경로의 곡률 ≈ 도로 곡률 + d''
         kap = np.interp(ss, road.kappa_s, road.kappa_sgn, left=0.0, right=0.0)
         kap[ss > max(road.s_visible, 8.0)] = 0.0
@@ -115,12 +115,13 @@ def plan2(scene, world, speed):
         lo, hi, end, blocked, new_sides = _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits)
         if C.P2_SPLIT:
             # 비스듬하면 앞뒤 바퀴(±1.6m)가 더 바깥으로 나간다
-            edge = np.maximum(limit - C.P2_WHEEL_X * np.minimum(slope, 0.5), 0.3)
+            edge = limit - C.P2_WHEEL_X * np.minimum(slope, 0.5) - C.P2_CURVE_EDGE * (np.abs(kap) > C.P2_KAPPA_BENT)
+            edge = np.maximum(edge, 0.3)
             lo, hi = np.maximum(lo, -edge), np.minimum(hi, edge)
             bad = np.flatnonzero(lo[:end] > hi[:end])
             if len(bad):
                 end = max(int(bad[0]), 2)
-        d = _solve(ss, lo, hi, end, d_now, road.heading, kap * C.P2_RACE)
+        d = _solve(ss, lo, hi, end, d_now, road.heading, kap * C.P2_RACE if C.P2_RACE > 0 else None)
         # 경로가 기울어 있으면 차체 앞 모서리가 그만큼 옆으로 나간다: 다음 회에 통로를 좁힌다
         slope = np.abs(np.gradient(d, h))
     world._p2_sides = new_sides
@@ -138,7 +139,7 @@ def plan2(scene, world, speed):
         sk = ss[1:m - 1]
         bent = np.abs(kap[1:m - 1]) > C.P2_KAPPA_BENT
         if bent.any():
-            v2 = C.A_LAT_CURVE / np.maximum(kp[bent], 1e-4) + 2 * C.CURVE_DECEL * np.maximum(sk[bent] - C.CURVE_LEAD, 0.0)
+            v2 = (C.P2_A_CURVE or C.A_LAT_CURVE) / np.maximum(kp[bent], 1e-4) + 2 * C.CURVE_DECEL * np.maximum(sk[bent] - C.CURVE_LEAD, 0.0)
             limits["curve"] = float(math.sqrt(v2.min()))
         else:
             limits["curve"] = C.V_MAX

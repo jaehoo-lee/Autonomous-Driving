@@ -1,7 +1,8 @@
 # PLANNER2 debug video (aerial + driving view)
-# usage: .\tools\pass\p2.ps1 [-Seed 7000019] [-T0 0] [-T1 40] [-Mode p3|p2|B]
-#   p3 = corridor planner + split hitbox + racing line (default), p2 = first corridor planner, B = old planner
-param([int]$Seed = 7000019, [double]$T0 = 0, [double]$T1 = 40, [string]$Mode = "p3", [switch]$Base)
+# usage: .\tools\pass\p2.ps1 [-Seed 7000019] [-T0 0] [-T1 40] [-Mode p4|p3|p2|B]
+#   p4 = p3 + softer corner line, curve edge margin, Pure Pursuit sag limit, a_lat 20 (default)
+#   p3 = corridor planner + split hitbox + racing line, p2 = first corridor planner, B = old planner
+param([int]$Seed = 7000019, [double]$T0 = 0, [double]$T1 = 40, [string]$Mode = "p4", [switch]$Base)
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $a3 = Resolve-Path (Join-Path $here "..\..")
@@ -13,6 +14,7 @@ $sets = @("ODO_FIX=1", "ODO_GAIN=0.8", "PARTIAL_SHIFT=1", "LOST_REACT=2", "LOST_
 if ($Base) { $Mode = "B" }
 $name = $Mode
 if ($Mode -eq "p2") { $sets += "PLANNER2=1" }
+if ($Mode -eq "p4") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20") }
 if ($Mode -eq "p3") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=1") }
 $args2 = @()
 foreach ($s in $sets) { $args2 += "--set"; $args2 += $s }
