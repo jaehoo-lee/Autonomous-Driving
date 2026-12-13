@@ -258,3 +258,5 @@ PRIOR_HIDDEN_W = 1.0       # <1: 내 차 근처 안 보이는 구간(-PRIOR_HIDD
 PRIOR_HIDDEN_BACK = 5.0
 ROAD_END_TRIM = 0.0        # >0: 앞 2~8m 굽음과 반대로 이만큼 넘게 휘는 먼 쪽은 끊고 직선으로(헤어핀 끝 휨)
 PRIOR_HIDDEN_V = 1e9         # PRIOR_HIDDEN_W는 이 속도(m/s) 아래에서만
+ONPATH_CREEP_V = 0.0       # >0(m/s): 경로 위 차량까지 간격이 ONPATH_CREEP_GAP보다 남았으면 이 속도까지는 기어간다(방해 차량은 3km/h 이상)
+ONPATH_CREEP_GAP = 1.0

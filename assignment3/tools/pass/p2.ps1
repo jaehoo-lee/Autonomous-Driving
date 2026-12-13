@@ -1,6 +1,7 @@
 # PLANNER2 debug video (aerial + driving view)
-# usage: .\tools\pass\p2.ps1 [-Seed 7000019] [-T0 0] [-T1 40] [-Mode p14|p14s|p13|p12|p11|p10|p9|p8|p6|p5|p4|p3|p2|B]
-#   p14 = p13 + cut the far road where it bends against the near curve (ROAD_END_TRIM) + corner limit 35 (default)
+# usage: .\tools\pass\p2.ps1 [-Seed 7000019] [-T0 0] [-T1 40] [-Mode p15|p14|p14s|p13|p12|p11|p10|p9|p8|p6|p5|p4|p3|p2|B]
+#   p15 = p14 + creep at 2.5 km/h behind a vehicle on the path instead of stopping (ONPATH_CREEP_V) (default)
+#   p14 = p13 + cut the far road where it bends against the near curve (ROAD_END_TRIM) + corner limit 35
 #   p14s = p14 with the old corner limit 20 (safer: 64/64 finished)
 #   p13 = p12 + ignore path-bend slowdowns shorter than 4 frames; road-curve slowdowns stay immediate (P2_DEBOUNCE)
 #   p12 = p11 + no new vehicle memory from detections farther than 20 m (WM_NEW_MAX)
@@ -12,7 +13,7 @@
 #   p5 = p4 + world model traffic rules (lane lock, real lengths, duplicate merge, curve bulge)
 #   p4 = p3 + softer corner line, curve edge margin, Pure Pursuit sag limit, a_lat 20
 #   p3 = corridor planner + split hitbox + racing line, p2 = first corridor planner, B = old planner
-param([int]$Seed = 7000019, [double]$T0 = 0, [double]$T1 = 40, [string]$Mode = "p14", [switch]$Base)
+param([int]$Seed = 7000019, [double]$T0 = 0, [double]$T1 = 40, [string]$Mode = "p15", [switch]$Base)
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $a3 = Resolve-Path (Join-Path $here "..\..")
@@ -24,6 +25,7 @@ $sets = @("ODO_FIX=1", "ODO_GAIN=0.8", "PARTIAL_SHIFT=1", "LOST_REACT=2", "LOST_
 if ($Base) { $Mode = "B" }
 $name = $Mode
 if ($Mode -eq "p2") { $sets += "PLANNER2=1" }
+if ($Mode -eq "p15") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1", "WM_KF=1", "WM_LANE_UNLOCK=4", "KF_ROAD_CLAMP=0.4", "P2_ALONG_HOLD=1", "P2_PASSES=1", "P2_STITCH=1", "ROAD_FLIP_GUARD=0.03", "SCAN_SINGLE_NORMAL=1", "WM_NEW_MAX=20", "P2_DEBOUNCE=4", "P2_DEBOUNCE_ROAD=1", "ROAD_END_TRIM=0.03", "P2_A_CURVE=35", "ONPATH_CREEP_V=0.7") }
 if ($Mode -eq "p14") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1", "WM_KF=1", "WM_LANE_UNLOCK=4", "KF_ROAD_CLAMP=0.4", "P2_ALONG_HOLD=1", "P2_PASSES=1", "P2_STITCH=1", "ROAD_FLIP_GUARD=0.03", "SCAN_SINGLE_NORMAL=1", "WM_NEW_MAX=20", "P2_DEBOUNCE=4", "P2_DEBOUNCE_ROAD=1", "ROAD_END_TRIM=0.03", "P2_A_CURVE=35") }
 if ($Mode -eq "p14s") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1", "WM_KF=1", "WM_LANE_UNLOCK=4", "KF_ROAD_CLAMP=0.4", "P2_ALONG_HOLD=1", "P2_PASSES=1", "P2_STITCH=1", "ROAD_FLIP_GUARD=0.03", "SCAN_SINGLE_NORMAL=1", "WM_NEW_MAX=20", "P2_DEBOUNCE=4", "P2_DEBOUNCE_ROAD=1", "ROAD_END_TRIM=0.03", "P2_A_CURVE=20") }
 if ($Mode -eq "p13") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1", "WM_KF=1", "WM_LANE_UNLOCK=4", "KF_ROAD_CLAMP=0.4", "P2_ALONG_HOLD=1", "P2_PASSES=1", "P2_STITCH=1", "ROAD_FLIP_GUARD=0.03", "SCAN_SINGLE_NORMAL=1", "WM_NEW_MAX=20", "P2_DEBOUNCE=4", "P2_DEBOUNCE_ROAD=1") }

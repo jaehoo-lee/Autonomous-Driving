@@ -242,6 +242,7 @@ def plan(scene, world, speed):
 def finish(result, scene, world, d_now, limits):
     """계획 공통 마무리: 경로 위 차량 비상 정지, 빨간불, 정지 실격 방지. limits 최솟값이 속도와 이유가 된다."""
     # 경로 위에 보이는 차량이 있으면 그 앞에서 선다(계획이 틀렸을 때의 안전장치)
+    veh_gap, trk_gap = None, None
     for vehicle in scene.vehicles:
         gap = None
         for s, d in zip(vehicle.ss, vehicle.ds):
@@ -251,6 +252,7 @@ def finish(result, scene, world, d_now, limits):
             if abs(d - result.offset(s)) < C.CAR_HALF_WIDTH + 0.25:
                 gap = ahead if gap is None else min(gap, ahead)
         if gap is not None:
+            veh_gap = gap if veh_gap is None else min(veh_gap, gap)
             limits["vehicle_on_path"] = min(limits.get("vehicle_on_path", C.V_MAX),
                                             math.sqrt(2 * C.A_BRAKE * max(0.0, gap - C.EMERGENCY_GAP)))
     # 기억한 차량도 본다: 3.5m 안쪽은 화면 아래로 사라져 검출이 없다(바로 앞 오토바이 추돌)
@@ -263,9 +265,17 @@ def finish(result, scene, world, d_now, limits):
         lo, hi = boxes[track.track_id] if boxes and track.track_id in boxes else track.box(d_now)
         path = result.offset(rear)
         if lo < path + C.CAR_HALF_WIDTH + 0.25 and hi > path - C.CAR_HALF_WIDTH - 0.25:
+            trk_gap = ahead if trk_gap is None else min(trk_gap, ahead)
             limits["track_on_path"] = min(limits.get("track_on_path", C.V_MAX),
                                           math.sqrt(2 * C.A_BRAKE * max(0.0, ahead - C.EMERGENCY_GAP)))
 
+    if C.ONPATH_CREEP_V > 0:
+        # 앞 차량 바로 뒤에 서 버리면 조향해도 차가 안 돌아 비킬 수 없다(seed 7000007 21~28초: 오토바이 4m 뒤에서 6초 정지,
+        # 경로는 옆으로 비키는데 '경로 위 차량' 때문에 0km/h → 도로 잃고 잔디). 방해 차량은 모두 3km/h 이상으로 앞으로 가므로
+        # 그보다 느리게는 간격이 줄지 않는다: 간격이 남아 있으면 기어가며 돈다
+        for key, gap in (("vehicle_on_path", veh_gap), ("track_on_path", trk_gap)):
+            if key in limits and gap is not None and gap > C.ONPATH_CREEP_GAP:
+                limits[key] = max(limits[key], C.ONPATH_CREEP_V)
     if world.light_red:
         stop = world.stop_distance()
         if stop is not None:
