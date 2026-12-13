@@ -29,6 +29,7 @@ OUT = A3 / "data" / "pass" / "runs"
 
 
 TRUTH_MOTION = os.environ.get("PASS_TRUTH_MOTION") == "1"
+TRUTH_ROAD = os.environ.get("PASS_TRUTH_ROAD") == "1"     # 진단 전용: 도로·내 위치를 정답으로(차량 검출은 카메라 그대로)
 
 
 def run(seed):
@@ -45,6 +46,22 @@ def run(seed):
     env, model = eval_drive._WORKER["env"], eval_drive._WORKER["model"]
     rgb, info = env.reset(seed=seed)
     driver = make_driver(model)
+    if TRUTH_ROAD:
+        sys.path.insert(0, str(A3 / "tools" / "v2"))
+        import v2_gt
+        from assignment3_scene import RoadGeometry
+        cl = v2_gt.Centerline(RoadGeometry(env.track, env.half_width))
+        hw = float(env.half_width)
+        gt = {"hint": 0}
+
+        def truth_road(labels, motion, dt):
+            hull = env.car.hull
+            pos = np.asarray(hull.position, float)
+            a = float(hull.angle)
+            fwd, right = np.array((-math.sin(a), math.cos(a))), np.array((math.cos(a), math.sin(a)))
+            s_mod, _, gt["hint"] = cl.project(pos, gt["hint"])
+            return v2_gt.road_model(cl, pos, fwd, right, s_mod, hw)
+        driver.parser._road = truth_road
     reasons = collections.Counter()
     slow, dips, high = 0, 0, False
     slow_by = collections.Counter()
