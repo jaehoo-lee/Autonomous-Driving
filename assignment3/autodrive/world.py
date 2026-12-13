@@ -365,6 +365,18 @@ class World:
                     k = track.p_c / (track.p_c + r_c)
                     c0 += k * (z_c - c0)
                     track.p_c *= 1 - k
+                    track.part_out = 0
+                else:
+                    # 조각도 계속 다른 곳을 말하면 기억이 틀렸다(seed 7000035: 트럭을 도로 밖에 기억한 채 옆에 붙어 멈춤)
+                    track.part_out = getattr(track, "part_out", 0) + 1
+                    if track.part_out >= C.KF_RESET:
+                        c0, track.p_c, track.part_out = z_c, r_c, 0
+        if C.KF_ROAD_CLAMP and track.kind != "moto":
+            # 자동차·큰 차는 도로 위 차로 안에 있다: 횡중심을 차로 중앙 ± KF_ROAD_CLAMP 안으로 제한
+            lim = W / 2 + C.KF_ROAD_CLAMP
+            if abs(c0) > lim:
+                c0 = math.copysign(lim, c0)
+                track.p_c = max(track.p_c, 0.25)
         if track.lane_locked:
             c0 = track.lane * W / 2 + C.KF_LANE_PULL * (c0 - track.lane * W / 2)
         if track.kind == "moto":

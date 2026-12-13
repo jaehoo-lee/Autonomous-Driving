@@ -228,3 +228,4 @@ KF_KIND_N = 6
 KF_KIND_FLIP = 12
 KF_LANE_PULL = 0.3         # 차로 고정 뒤 횡중심을 차로 중앙 쪽으로(0 = 중앙에 고정)
 KF_LANE_DIST = 22.0        # 차로 판단에 쓰는 관측 거리 상한
+KF_ROAD_CLAMP = 0.0        # >0: 자동차·큰 차 횡중심을 ±(W/2 + 이 값) 안으로

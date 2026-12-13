@@ -16,7 +16,7 @@ $sets = @("ODO_FIX=1", "ODO_GAIN=0.8", "PARTIAL_SHIFT=1", "LOST_REACT=2", "LOST_
 if ($Base) { $Mode = "B" }
 $name = $Mode
 if ($Mode -eq "p2") { $sets += "PLANNER2=1" }
-if ($Mode -eq "p6") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1", "WM_KF=1", "WM_LANE_UNLOCK=4") }
+if ($Mode -eq "p6") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1", "WM_KF=1", "WM_LANE_UNLOCK=4", "KF_ROAD_CLAMP=0.4") }
 if ($Mode -eq "p5") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1") }
 if ($Mode -eq "p4") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20") }
 if ($Mode -eq "p3") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=1") }
