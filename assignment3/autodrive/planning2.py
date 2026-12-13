@@ -157,7 +157,8 @@ def plan2(scene, world, speed):
         # 제어기가 따라가는 구간(주시 거리) 평균 곡률: 경로 한 점의 순간 곡률로 속도를 정하지 않는다
         if win <= 1 or len(x) < 2:
             return x
-        return np.convolve(x, np.ones(win) / win, mode="same")
+        w = min(win, len(x))                # 'same'은 창이 더 길면 길이가 바뀐다(예외 → 조향 0으로 잔디)
+        return np.convolve(x, np.ones(w) / w, mode="same")
 
 
     # 속도: 도로 곡률 + 경로 곡률(d''). 제동 거리 안만

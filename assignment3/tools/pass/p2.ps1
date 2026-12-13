@@ -1,6 +1,6 @@
 # PLANNER2 debug video (aerial + driving view)
 # usage: .\tools\pass\p2.ps1 [-Seed 7000019] [-T0 0] [-T1 40] [-Mode p8|p6|p5|p4|p3|p2|B]
-#   p8 = p6 + no sideways jump next to a car, speed from averaged path curvature (default)
+#   p8 = p6 + no sideways jump next to a car, no tilt margin (default)
 #   p6 = p5 + Kalman filter tracking (WM_KF)
 #   p5 = p4 + world model traffic rules (lane lock, real lengths, duplicate merge, curve bulge)
 #   p4 = p3 + softer corner line, curve edge margin, Pure Pursuit sag limit, a_lat 20
@@ -17,7 +17,7 @@ $sets = @("ODO_FIX=1", "ODO_GAIN=0.8", "PARTIAL_SHIFT=1", "LOST_REACT=2", "LOST_
 if ($Base) { $Mode = "B" }
 $name = $Mode
 if ($Mode -eq "p2") { $sets += "PLANNER2=1" }
-if ($Mode -eq "p8") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1", "WM_KF=1", "WM_LANE_UNLOCK=4", "KF_ROAD_CLAMP=0.4", "P2_ALONG_HOLD=1", "P2_PASSES=1", "P2_V_AVG=1", "P2_V_SKIP=2") }
+if ($Mode -eq "p8") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1", "WM_KF=1", "WM_LANE_UNLOCK=4", "KF_ROAD_CLAMP=0.4", "P2_ALONG_HOLD=1", "P2_PASSES=1") }
 if ($Mode -eq "p6") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1", "WM_KF=1", "WM_LANE_UNLOCK=4", "KF_ROAD_CLAMP=0.4") }
 if ($Mode -eq "p5") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20", "WM_PRIOR=1", "WM_BULGE=1", "P2_HOLD_SIDE=1") }
 if ($Mode -eq "p4") { $sets += @("PLANNER2=1", "P2_SPLIT=1", "P2_RACE=0.5", "P2_CURVE_EDGE=0.4", "PP_SAG=0.2", "P2_A_CURVE=20") }
