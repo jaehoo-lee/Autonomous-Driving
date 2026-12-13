@@ -7,7 +7,7 @@
 
 ```powershell
 cd assignment3
-powershell -ExecutionPolicy Bypass -File .\tools\pass\p2.ps1 -Seed 7000014 -T0 0 -T1 300            # 기본 p15
+powershell -ExecutionPolicy Bypass -File .\tools\pass\p2.ps1 -Seed 7000014 -T0 0 -T1 300            # 기본 p15 (최신: -Mode p17)
 powershell -ExecutionPolicy Bypass -File .\tools\pass\p2.ps1 -Seed 7000014 -T0 0 -T1 300 -Mode p11  # 이전 모드와 비교
 ```
 
