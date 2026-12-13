@@ -351,6 +351,12 @@ class SceneParser:
         n = len(grid)
         anchor = prior.points(grid)
         mu = np.where(grid <= prior.s_visible, C.PRIOR_WEIGHT, C.PRIOR_WEIGHT_FAR)
+        if C.PRIOR_HIDDEN_W < 1.0:
+            # 카메라가 못 보는 내 차 근처(가장 가까운 중심점보다 앞쪽 안)는 이전 중심선만 붙잡고 있다. 내 회전 추정 오차가
+            # 거기 쌓이면 '차가 도로와 나란하다'로 굳어(저속 3~15km/h에서 방향 오차 평균 10°, 55%가 10° 넘음) 보이는
+            # 중심점으로 고쳐지지 않는다. 그 구간의 이전 중심선 무게를 낮춰 보이는 도로를 매끄럽게 이어 붙인다
+            near = (grid >= -C.PRIOR_HIDDEN_BACK) & (grid < ss.min())
+            mu = np.where(near, mu * C.PRIOR_HIDDEN_W, mu)
         second = np.zeros((n - 2, n))
         rows = np.arange(n - 2)
         second[rows, rows], second[rows, rows + 1], second[rows, rows + 2] = 1.0, -2.0, 1.0
@@ -382,7 +388,31 @@ class SceneParser:
         model = RoadModel(True, self.width, nodes, 0.0, centers[use])
         s_far, _ = model.project(centers[use, 0], centers[use, 1])
         model.s_visible = float(s_far.max())
+        if C.ROAD_END_TRIM > 0:
+            model = self._trim_end(model, centers[use])
         return model
+
+    @staticmethod
+    def _trim_end(model, centers):
+        """헤어핀에서 보이는 끝 쪽(15m 근처) 굽음이 앞쪽 굽음과 반대로 휘는 것은 대개 틀렸다(64맵 측정: 15m 곡률이
+        정답의 중앙 0.28배, 4분의 1은 방향 반대). 반대로 꺾이기 시작하는 곳에서 꺾은선을 끊고 그 뒤는 직선으로 본다."""
+        g = C.ROAD_END_TRIM
+        ks, kk = model.kappa_s, model.kappa_sgn
+        near = (ks >= 2.0) & (ks <= 8.0)
+        if not near.any():
+            return model
+        k0 = float(kk[near].mean())
+        if abs(k0) < g:
+            return model
+        bad = np.flatnonzero((ks > 8.0) & (np.sign(kk) != np.sign(k0)) & (np.abs(kk) > g))
+        if not len(bad):
+            return model
+        s_cut = float(ks[bad[0]])
+        keep = model.s <= s_cut
+        if keep.sum() < 3:
+            return model
+        out = RoadModel(True, model.width, model.pts[keep], min(model.s_visible, s_cut), centers)
+        return out
 
     def _update_prediction(self, model):
         """다음 프레임에서 반지름마다 중심선을 찾을 각도."""

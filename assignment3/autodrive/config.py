@@ -254,3 +254,6 @@ WM_NEW_MAX = 0.0           # >0: 이 거리보다 멀거나 도로가 보인 거
 WM_NEW_VIS_MARGIN = 3.0
 P2_DEBOUNCE = 0            # >1: 곡선·경로 감속은 지난 N프레임 중 최댓값(N프레임 내내 낮을 때만 감속)
 P2_DEBOUNCE_ROAD = 0       # 1: 미루기는 경로 휨 몫만(도로 곡률만으로 정한 상한은 즉시 적용)
+PRIOR_HIDDEN_W = 1.0       # <1: 내 차 근처 안 보이는 구간(-PRIOR_HIDDEN_BACK ~ 가장 가까운 중심점)의 이전 중심선 무게 배율
+PRIOR_HIDDEN_BACK = 5.0
+ROAD_END_TRIM = 0.0        # >0: 앞 2~8m 굽음과 반대로 이만큼 넘게 휘는 먼 쪽은 끊고 직선으로(헤어핀 끝 휨)
