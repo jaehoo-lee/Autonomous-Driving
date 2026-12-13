@@ -45,6 +45,13 @@ class Track:
     lane_votes: int = 0
     lane_contra: int = 0
     len_obs: float = 0.0                        # (WM_PRIOR) 가까이서 본 앞면까지 길이(s_rear 기준)
+    # (WM_KF) 칼만 필터 상태: 뒷면 s와 횡중심 c의 분산, 고정한 차종
+    p_s: float = 4.0
+    p_c: float = 1.0
+    kind_lock: Optional[str] = None
+    kind_votes: dict = field(default_factory=dict)
+    kind_contra: int = 0
+    outliers: int = 0
     # 관측 횡중심의 기울기로 횡속도를 예측해 보니 오히려 나빠졌다(16맵 충돌 5 → 12, 2026-12-12): 쓰지 않는다
 
     @property
@@ -53,6 +60,12 @@ class Track:
 
     @property
     def kind(self):
+        if self.kind_lock is not None:
+            return self.kind_lock
+        return vehicle_class(self.span, self.height)
+
+    @property
+    def raw_kind(self):
         return vehicle_class(self.span, self.height)
 
     @property
@@ -138,6 +151,10 @@ class World:
         for track in self.tracks:
             track.s_rear += C.OBJ_SPEED * self.dt
             track.age = t - track.last_seen
+            if C.WM_KF:     # 예측: 차량 속도는 일정(자동차), 내 주행 거리 오차와 오토바이 횡이동만큼 불확실성이 커진다
+                moto = track.kind == "moto"
+                track.p_s += (C.KF_Q_S + (C.KF_Q_ODO * speed) ** 2) * self.dt
+                track.p_c += (C.KF_Q_C_MOTO if moto else C.KF_Q_C) * self.dt
         self._road_valid = scene.road.valid
         self._W = scene.road.width
         self._associate(scene.vehicles, t)
@@ -195,6 +212,8 @@ class World:
             self.tracks.append(track)
 
     def _update(self, track, group, t):
+        if C.WM_KF:
+            return self._kf_update(track, group, t)
         track.seen += 1
         track.last_seen = t
         if any(v.touches_side or v.touches_bottom for v in group):
@@ -275,6 +294,112 @@ class World:
         track.spans = (track.spans + [track.d_max - track.d_min])[-5:]
         if track.d_max - track.d_min < C.MOTO_SPAN:
             track.moto_count += 1
+
+    def _kf_update(self, track, group, t):
+        """칼만 필터 갱신(1차원 두 개: 뒷면 s, 횡중심 c). 상자 폭·길이는 차종 값으로 고정해 관측 크기에 따라 튀지 않는다.
+        - 전체가 보인 관측: s는 가까운 바닥선, c는 횡범위 가운데. 관측 오차는 거리에 비례
+        - 화면 끝 조각: s는 쓰지 않고, 화면 가운데 쪽 경계 + 차종 반폭으로 c를 약하게 갱신
+        - 관측이 예측에서 3σ 넘게 벗어나면 버리고, 연속 KF_RESET 번이면 관측으로 다시 시작한다"""
+        track.seen += 1
+        track.last_seen = t
+        full = [v for v in group if self._full(v)]
+        W = getattr(self, "_W", C.WIDTH_INIT)
+        if full:
+            for v in full:
+                if v.height is not None and C.HEIGHT_RANGE[0] <= v.s_near - C.CAM_X <= C.HEIGHT_RANGE[1]:
+                    track.heights = (track.heights + [v.height])[-15:]
+            if track.seen > 5 and C.TRACK_PIECE_FILTER:
+                near = [v for v in full if v.d_min < track.d_max + 1.0 and v.d_max > track.d_min - 1.0]
+                full = near or full
+            s_near = min(v.s_near for v in full)
+            lo, hi = min(v.d_min for v in full), max(v.d_max for v in full)
+            span = hi - lo
+            track.spans = (track.spans + [span])[-7:]
+            if span < C.MOTO_SPAN:
+                track.moto_count += 1
+            self._kf_kind(track)
+            dist = max(s_near - C.CAM_X, 0.0)
+            z_s, r_s = self.s + s_near, (C.KF_R_S0 + C.KF_R_S1 * dist) ** 2
+            z_c, r_c = (lo + hi) / 2, (C.KF_R_C0 + C.KF_R_C1 * dist) ** 2
+            if track.seen <= 2:
+                track.s_rear, track.p_s = z_s, r_s
+                c0, track.p_c = z_c, r_c
+            else:
+                c0 = (track.d_min + track.d_max) / 2
+                ok_s = (z_s - track.s_rear) ** 2 <= 9 * (track.p_s + r_s)
+                ok_c = (z_c - c0) ** 2 <= 9 * (track.p_c + r_c)
+                if ok_s and ok_c:
+                    track.outliers = 0
+                    k = track.p_s / (track.p_s + r_s)
+                    track.s_rear += k * (z_s - track.s_rear)
+                    track.p_s *= 1 - k
+                    k = track.p_c / (track.p_c + r_c)
+                    c0 += k * (z_c - c0)
+                    track.p_c *= 1 - k
+                else:
+                    track.outliers += 1
+                    if track.outliers >= C.KF_RESET:     # 계속 같은 말을 하면 기억이 틀렸다
+                        track.s_rear, track.p_s = z_s, r_s
+                        c0, track.p_c = z_c, r_c
+                        track.outliers = 0
+            if min(v.s_near for v in full) < C.WM_LEN_NEAR:
+                track.len_obs = max(track.len_obs, self.s + max(v.s_far for v in full) - track.s_rear)
+            if dist < C.KF_LANE_DIST:
+                # 차로 판단은 걸러진 값이 아니라 가까이서 본 관측으로 한다(걸러진 값은 틀린 고정을 스스로 지킨다)
+                before = track.lane
+                self._kf_lane(track, z_c, W)
+                if before != 0 and track.lane != before:
+                    c0, track.p_c = z_c, r_c
+        else:
+            c0 = (track.d_min + track.d_max) / 2
+            pieces = [v for v in group if v.touches_side and not v.touches_bottom and v.ys is not None and len(v.ys)]
+            near = [v for v in group if v.s_near < C.WM_LEN_NEAR and v.touches_side]
+            if near:
+                track.len_obs = max(track.len_obs, self.s + max(v.s_far for v in near) - track.s_rear)
+            if pieces and getattr(self, "_road_valid", True) and not track.lane_locked and track.kind != "moto":
+                right = sum(float(np.mean(v.ys)) for v in pieces) > 0
+                half = WIDTH[track.kind] / 2
+                z_c = min(v.d_min for v in pieces) + half if right else max(v.d_max for v in pieces) - half
+                r_c = C.KF_R_PART ** 2
+                if (z_c - c0) ** 2 <= 9 * (track.p_c + r_c):
+                    k = track.p_c / (track.p_c + r_c)
+                    c0 += k * (z_c - c0)
+                    track.p_c *= 1 - k
+        if track.lane_locked:
+            c0 = track.lane * W / 2 + C.KF_LANE_PULL * (c0 - track.lane * W / 2)
+        if track.kind == "moto":
+            half = max(sorted(track.spans)[len(track.spans) // 2] if track.spans else C.WIDTH_MOTO, C.WIDTH_MOTO) / 2
+        else:
+            half = WIDTH[track.kind] / 2
+        track.d_min, track.d_max = c0 - half, c0 + half
+
+    def _kf_kind(self, track):
+        """차종은 KF_KIND_N 번 본 뒤 다수결로 고정한다. 그 뒤 반대 판정이 연속 KF_KIND_FLIP 번이면 바꾼다."""
+        raw = track.raw_kind
+        track.kind_votes[raw] = track.kind_votes.get(raw, 0) + 1
+        if track.kind_lock is None:
+            if sum(track.kind_votes.values()) >= C.KF_KIND_N:
+                track.kind_lock = max(track.kind_votes, key=track.kind_votes.get)
+        elif raw != track.kind_lock:
+            track.kind_contra += 1
+            if track.kind_contra >= C.KF_KIND_FLIP:
+                track.kind_lock, track.kind_contra = raw, 0
+        else:
+            track.kind_contra = 0
+
+    def _kf_lane(self, track, c, W):
+        side = 1 if c > C.WM_LANE_MIN * W else (-1 if c < -C.WM_LANE_MIN * W else 0)
+        if track.lane == 0:
+            if side:
+                track.lane_votes = track.lane_votes + side if track.lane_votes * side >= 0 else side
+                if abs(track.lane_votes) >= C.WM_LANE_N:
+                    track.lane = side
+        elif side == -track.lane:
+            track.lane_contra += 1
+            if track.lane_contra >= C.WM_LANE_UNLOCK:
+                track.lane, track.lane_votes, track.lane_contra = side, 0, 0
+        else:
+            track.lane_contra = 0
 
     def _should_see(self, track, road):
         """카메라 화각(좌우 40°)의 0.8 안에 있어야 하는 위치인가. 기본(v04)은 도로 좌표 s, d로 따진다.
