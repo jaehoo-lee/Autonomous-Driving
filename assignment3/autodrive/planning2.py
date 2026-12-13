@@ -166,6 +166,7 @@ def plan2(scene, world, speed):
     world._p2_prev = (world.s, ss, d, end)
     result = PathPlan(ss, d, limits, blocked)
     result.lo, result.hi = lo, hi
+    result.kap = kap
     result.track_boxes = {o[0]: (o[3], o[4]) for o in obstacles if o[0] is not None}
     m = end
     d2op = _ops(m, h)[1]
