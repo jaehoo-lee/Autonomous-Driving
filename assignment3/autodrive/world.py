@@ -41,6 +41,10 @@ class Track:
     jumps: int = 0                              # 기억과 크게 다른 관측이 연속으로 온 횟수
     age: float = 0.0                            # 마지막으로 본 뒤 지난 시간
     moto_count: int = 0                         # 횡범위가 오토바이만큼 좁게 보인 전체 관측 수
+    lane: int = 0                               # (WM_PRIOR) 고정한 차로: -1 왼쪽, +1 오른쪽, 0 모름
+    lane_votes: int = 0
+    lane_contra: int = 0
+    len_obs: float = 0.0                        # (WM_PRIOR) 가까이서 본 앞면까지 길이(s_rear 기준)
     # 관측 횡중심의 기울기로 횡속도를 예측해 보니 오히려 나빠졌다(16맵 충돌 5 → 12, 2026-12-12): 쓰지 않는다
 
     @property
@@ -59,7 +63,16 @@ class Track:
 
     @property
     def length(self):
+        if C.WM_PRIOR:
+            # 실제 길이(facts 3.2): 승용차·SUV 4.4~4.8m, 트럭 6.8m, 버스 9m, 트레일러 12m. 길이표 기본값에
+            # 가까이서 본 앞면을 더한다(트레일러는 옆에 오면 길게 보인다)
+            base = {"moto": C.LENGTH_MOTO, "car": C.WM_LEN_CAR, "big": C.WM_LEN_BIG}[self.kind]
+            return min(max(base, self.len_obs), LENGTH[self.kind])
         return LENGTH[self.kind]
+
+    @property
+    def lane_locked(self):
+        return C.WM_PRIOR and self.lane != 0 and self.kind != "moto" and self.moto_count < 3
 
     @property
     def s_back(self):
@@ -126,6 +139,7 @@ class World:
             track.s_rear += C.OBJ_SPEED * self.dt
             track.age = t - track.last_seen
         self._road_valid = scene.road.valid
+        self._W = scene.road.width
         self._associate(scene.vehicles, t)
         self._prune(t, scene.road)
         self._signal(scene.signal, t)
@@ -184,6 +198,12 @@ class World:
         track.seen += 1
         track.last_seen = t
         if any(v.touches_side or v.touches_bottom for v in group):
+            if C.WM_PRIOR:
+                near = [v for v in group if v.s_near < C.WM_LEN_NEAR and v.touches_side]
+                if near:
+                    track.len_obs = max(track.len_obs, self.s + max(v.s_far for v in near) - track.s_rear)
+            if track.lane_locked:
+                return          # 차로를 아는 자동차·큰 차: 화면 끝 조각으로 횡위치를 바꾸지 않는다(seed 7000024)
             if C.PARTIAL_SHIFT and getattr(self, '_road_valid', True):
                 # 보이는 조각은 실제 차량의 일부다: 기억 횡범위와 아예 다른 쪽이면 기억이 틀렸다(seed 7000024:
                 # 급커브 너머에서 본 버스를 도로 밖에 기억하고, 가까이선 화면 끝에 걸려 고칠 수 없었다)
@@ -235,6 +255,23 @@ class World:
         track.s_rear = s_rear
         track.d_min = min(v.d_min for v in full)
         track.d_max = max(v.d_max for v in full)
+        if C.WM_PRIOR:
+            W = getattr(self, "_W", C.WIDTH_INIT)
+            c = (track.d_min + track.d_max) / 2
+            side = 1 if c > C.WM_LANE_MIN * W else (-1 if c < -C.WM_LANE_MIN * W else 0)
+            if track.lane == 0:
+                if side:
+                    track.lane_votes = track.lane_votes + side if track.lane_votes * side >= 0 else side
+                    if abs(track.lane_votes) >= C.WM_LANE_N:
+                        track.lane = side
+            elif side == -track.lane:
+                track.lane_contra += 1
+                if track.lane_contra >= C.WM_LANE_UNLOCK:      # 계속 반대쪽으로 보이면 고정이 틀렸다
+                    track.lane, track.lane_votes, track.lane_contra = side, 0, 0
+            else:
+                track.lane_contra = 0
+            if min(v.s_near for v in full) < C.WM_LEN_NEAR:
+                track.len_obs = max(track.len_obs, self.s + max(v.s_far for v in full) - track.s_rear)
         track.spans = (track.spans + [track.d_max - track.d_min])[-5:]
         if track.d_max - track.d_min < C.MOTO_SPAN:
             track.moto_count += 1
@@ -264,7 +301,11 @@ class World:
                 continue                                    # 차량은 도로 위에만 있다
             if t - track.last_seen > C.TRACK_LOST_TIME and self._should_see(track, road):
                 continue                                    # 보여야 하는데 안 보인다(오검출이었거나 놓침)
-            if kept and track.s_rear < kept[-1].s_front:     # 같은 차량이 둘로 기억됐다: 더 많이 본 쪽으로 합친다
+            dup_gap = 0.0
+            if C.WM_PRIOR and kept and track.kind != "moto" and kept[-1].kind != "moto" \
+                    and (track.lane == kept[-1].lane or track.side == kept[-1].side):
+                dup_gap = C.WM_DUP_GAP      # 같은 차로의 자동차끼리는 20m 넘게 떨어져 있다(facts 4절)
+            if kept and track.s_rear < kept[-1].s_front + dup_gap:     # 같은 차량이 둘로 기억됐다: 더 많이 본 쪽으로 합친다
                 other = kept[-1]
                 keep = track if track.seen > other.seen else other
                 lateral = max(0.0, track.d_min - other.d_max, other.d_min - track.d_max)

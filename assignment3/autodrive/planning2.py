@@ -68,12 +68,26 @@ def _obstacles(world, road, vehicles, d_now):
             continue
         moto = track.kind == "moto" or (C.MOTO_STICKY > 0 and track.moto_count >= C.MOTO_STICKY)
         lo, hi = track.box(d_now)
-        if C.P2_SNAP and not moto and track.moto_count < 3:
+        if not moto and getattr(track, "lane_locked", False):
+            c = track.lane * W / 2                      # 고정한 차로의 중앙, 차종 폭
+            half = WIDTH[track.kind] / 2 + 0.15
+            lo, hi = c - half, c + half
+        elif C.P2_SNAP and not moto and track.moto_count < 3:
             c = (lo + hi) / 2
             if abs(c) > C.P2_SNAP_MIN * W:              # 한쪽 차로에 있다: 차로 중앙, 차종 폭
                 c = math.copysign(W / 2, c)
                 half = WIDTH[track.kind] / 2 + 0.15
                 lo, hi = c - half, c + half
+        if C.WM_BULGE and len(road.kappa_s) > 1:
+            # 곡선에서 직사각형 앞뒤 모서리는 차로 중심선보다 바깥으로 L²κ/8 나온다. 내 차도 앞 모서리가
+            # 내 경로보다 바깥으로 FRONT_X²κ/2 나간다. 둘 다 곡선 바깥쪽(오른쪽으로 굽으면 왼쪽)으로 넓힌다
+            kap = float(np.interp((rear + front) / 2, road.kappa_s, road.kappa_sgn))
+            bulge = ((front - rear) ** 2 / 8 + C.FRONT_X ** 2 / 2) * abs(kap)
+            bulge = min(bulge, C.WM_BULGE_MAX)
+            if kap > 0:
+                lo -= bulge
+            else:
+                hi += bulge
         boxes.append((rear, front, lo, hi))
         out.append((track.track_id, rear, front, lo, hi, moto))
     for vehicle in vehicles:
@@ -193,7 +207,10 @@ def _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits):
             side = -1 if d_now < (d_lo + d_hi) / 2 else 1
             need = d_now - left_hi if side < 0 else right_lo - d_now
             if need > C.CROSS_MAX:
-                continue
+                if not C.P2_HOLD_SIDE:
+                    continue
+                # 이미 옆인데 경계 안쪽에 있다: 무시하지 않고(seed 7000024 충돌) 지금 위치보다 그 차 쪽으로는 가지 않는다
+                left_hi, right_lo = max(left_hi, d_now), min(right_lo, d_now)
         elif ok_left and ok_right:
             room_l, room_r = left_hi + limit, limit - right_lo
             side = -1 if room_l >= room_r else 1
