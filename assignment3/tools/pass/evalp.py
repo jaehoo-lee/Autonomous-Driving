@@ -137,6 +137,7 @@ def run(seed):
     slow, dips, high = 0, 0, False
     slow_by = collections.Counter()
     collisions, events, step = 0, [], 0
+    sig_est = sig_true = None
     while True:
         st = env.vehicle_state()
         if TRUTH_MOTION:
@@ -160,12 +161,20 @@ def run(seed):
             high = False
         rgb, _, term, trunc, info = env.step(cmd)
         step += 1
+        wt = getattr(driver.world, "trigger_t", None)
+        if wt is not None and sig_est is None:
+            sig_est = (round(wt, 2), round(driver.world.stop_s - driver.world.s - 2.6, 2) if driver.world.stop_s is not None else None)
+        sg = env.scenario["signals"][0]
+        if sg.get("trigger_step") is not None and sig_true is None:
+            sig_true = round(sg["trigger_step"] * 0.02, 2)
         if info["collision_count"] > collisions:
             collisions = info["collision_count"]
             events.append(dict(t=round(step * 0.02, 2), progress=round(info["progress"], 1), reason=reason))
         if term or trunc:
             break
     total = sum(reasons.values())
+    with open(A3 / "data" / "pass" / "siglog.txt", "a", encoding="utf-8") as fh:
+        fh.write(f"{seed} est {sig_est} true {sig_true}\n")
     if TRUTH_ROAD == "cam":
         (A3 / "data" / "pass" / "roaderr").mkdir(exist_ok=True)
         (A3 / "data" / "pass" / "roaderr" / f"{seed}.jsonl").write_text("\n".join(json.dumps(e) for e in errlog), encoding="utf-8")

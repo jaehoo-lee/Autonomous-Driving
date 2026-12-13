@@ -276,7 +276,24 @@ def finish(result, scene, world, d_now, limits):
         for key, gap in (("vehicle_on_path", veh_gap), ("track_on_path", trk_gap)):
             if key in limits and gap is not None and gap > C.ONPATH_CREEP_GAP:
                 limits[key] = max(limits[key], C.ONPATH_CREEP_V)
-    if world.light_red:
+    launch = False
+    if C.SIG_LAUNCH and world.light_red and world.stop_s is not None and getattr(world, "trigger_t", None) is not None:
+        # 초록이 되는 시각을 안다(앞 범퍼 15m 진입 + 3초, 64맵 추정 오차 ±0.02초): 정지선 SIG_HOLD 앞에 서 있다가,
+        # 지금부터 최대로 가속해도 초록 전에 정지선에 못 닿는 순간 출발한다 → 초록 순간 고속으로 통과
+        stop = world.stop_distance()
+        tau = world.trigger_t + C.SIGNAL_WAIT + C.SIG_MARGIN - world.t
+        v0 = world.speed
+        vmax = C.V_MAX
+        t_cap = max((vmax - v0) / C.SIG_ACCEL, 0.0)
+        if tau <= t_cap:
+            reach = v0 * max(tau, 0.0) + 0.5 * C.SIG_ACCEL * max(tau, 0.0) ** 2
+        else:
+            reach = v0 * t_cap + 0.5 * C.SIG_ACCEL * t_cap ** 2 + vmax * (tau - t_cap)
+        if reach <= stop - C.SIG_LINE_GAP:
+            launch = True
+        else:
+            limits["red_light"] = math.sqrt(2 * C.A_BRAKE * max(0.0, stop - C.SIG_HOLD))
+    if world.light_red and not launch and "red_light" not in limits:
         stop = world.stop_distance()
         if stop is not None:
             limit = math.sqrt(2 * C.A_BRAKE * max(0.0, stop - C.STOP_HOLD))
