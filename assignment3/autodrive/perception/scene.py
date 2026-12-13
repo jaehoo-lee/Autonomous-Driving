@@ -253,7 +253,7 @@ class SceneParser:
                     centers.append((C.CAM_X + radius * math.cos(phi), radius * math.sin(phi)))
                 weights.append(1.0)
                 pairs.append((pa, pb))
-            elif not C.SCAN_EDGE_NORMAL and (not cut_a or not cut_b):
+            elif not (C.SCAN_EDGE_NORMAL or C.SCAN_SINGLE_NORMAL) and (not cut_a or not cut_b):
                 phi = phi_a + width / radius if not cut_a else phi_b - width / radius
                 centers.append((C.CAM_X + radius * math.cos(phi), radius * math.sin(phi)))
                 weights.append(0.5)

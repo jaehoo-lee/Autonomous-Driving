@@ -75,6 +75,7 @@ def main():
     ap.add_argument("--every", type=int, default=2, help="N 스텝마다 한 프레임")
     ap.add_argument("--set", action="append", default=[])
     ap.add_argument("--name", default="")
+    ap.add_argument("--snap", type=float, nargs="*", default=[], help="이 시각들의 카메라·분할 그림을 data/pass/snap에")
     args = ap.parse_args()
     from eval_drive import apply_overrides, truth
     from assignment3_sim import FinalDrivingEnv
@@ -94,6 +95,13 @@ def main():
     while True:
         st = env.vehicle_state()
         t = step * 0.02
+        if any(abs(t - x) < 0.011 for x in args.snap):
+            lab = model.predict(rgb)
+            pal = np.random.default_rng(0).integers(40, 255, (16, 3)).astype(np.uint8)
+            img = np.concatenate([cv2.resize(rgb, (lab.shape[1], lab.shape[0]))[..., ::-1], pal[lab]], 1)
+            (A3 / "data" / "pass" / "snap").mkdir(exist_ok=True)
+            cv2.imencode(".png", cv2.resize(img, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST))[1].tofile(
+                str(A3 / "data" / "pass" / "snap" / f"{args.seed}_{t:.2f}.png"))
         cmd = driver.step(rgb, st["speed_kmh"], st["steering_deg"], t)
         plan_obj = getattr(driver, 'last_plan', None)
         if args.t0 <= t <= args.t1 and step % args.every == 0:
