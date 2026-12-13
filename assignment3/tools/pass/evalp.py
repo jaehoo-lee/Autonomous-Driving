@@ -208,7 +208,7 @@ def main():
     with Pool(min(args.workers, len(seeds)), initializer=eval_drive._init, initargs=(args.set,)) as pool:
         res = pool.map(run, seeds, chunksize=1)
     for r in res:
-        print(f"{r['seed']} {r['weather']:>7} w{r['width']:5.2f} {r['end']:>13} lap {r['lap'] or 0:6.1f} col {r['col']} slow {r['slow']:5.1f} dips {r['dips']:2d} {r['by']}")
+        print(f"{r['seed']} {r['weather']:>7} w{r['width']:5.2f} {r['end']:>13} lap {r['lap'] or 0:6.1f} col {r['col']} red {r['red']} slow {r['slow']:5.1f} dips {r['dips']:2d} {r['by']}")
     agg = collections.Counter()
     for r in res:
         for k, v in r["slow_by"].items():

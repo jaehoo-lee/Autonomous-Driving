@@ -147,6 +147,12 @@ class World:
         self.t = t
         self.speed = speed
         self.s += speed * self.dt
+        hist = getattr(self, "_s_hist", None)
+        if hist is None:
+            hist = self._s_hist = []
+        hist.append((t, self.s))
+        if len(hist) > 600:
+            del hist[:100]
         self.stopped_time = self.stopped_time + self.dt if speed < C.STOPPED_SPEED else 0.0
         for track in self.tracks:
             track.s_rear += C.OBJ_SPEED * self.dt
@@ -551,6 +557,22 @@ class World:
             self.red_wait = 0.0
         elif self.speed < 0.5:
             self.red_wait += self.dt                        # 빨간불에 서 있은 시간(다가가는 동안은 유지)
+
+    def trigger_time(self):
+        """앞 범퍼가 정지선 15m 안에 든 시각을 가장 최근 정지선 추정으로 다시 계산한다(정지선을 늦게·가까이서
+        처음 봐 첫 추정이 0.16초 이르게 나왔다, seed 7000001). 주행 거리 기록으로 그 거리를 지난 시각을 찾는다"""
+        if self.stop_s is None:
+            return self.trigger_t
+        target = self.stop_s - C.SIGNAL_TRIGGER_DISTANCE - C.FRONT_X
+        hist = getattr(self, "_s_hist", [])
+        if not hist or hist[-1][1] < target:
+            return None
+        if hist[0][1] >= target:
+            return self.trigger_t
+        for (t0, s0), (t1, s1) in zip(hist[:-1], hist[1:]):
+            if s0 < target <= s1:
+                return t0 + (t1 - t0) * (target - s0) / max(s1 - s0, 1e-9)
+        return self.trigger_t
 
     def stop_distance(self):
         """앞 범퍼에서 정지선까지(m). 확인한 정지선이 없으면 패널로 어림한 가장 가까운 값. 모르면 None."""
