@@ -95,6 +95,7 @@ def main():
         st = env.vehicle_state()
         t = step * 0.02
         cmd = driver.step(rgb, st["speed_kmh"], st["steering_deg"], t)
+        plan_obj = getattr(driver, 'last_plan', None)
         if args.t0 <= t <= args.t1 and step % args.every == 0:
             last = driver.last
             cam = cv2.resize(rgb, (640, 360))
@@ -167,7 +168,8 @@ def main():
                                       reason=last.get("reason"), d=d_est, d_true=d_tr, truth=veh,
                                       model=[(round(tr.s_rear - world.s, 1), round(tr.s_front - world.s, 1),
                                               *[round(x, 2) for x in bx(tr)], tr.kind) for tr in world.tracks],
-                                      limits=last.get("limits")), ensure_ascii=False) + "\n")
+                                      limits=last.get("limits"), col=info.get("collision_count", 0),
+                                      lohi=[getattr(plan_obj, 'lo', None) is not None and [round(float(x), 2) for x in plan_obj.lo[:80:4]], getattr(plan_obj, 'hi', None) is not None and [round(float(x), 2) for x in plan_obj.hi[:80:4]]]), ensure_ascii=False) + "\n")
         rgb, _, term, trunc, info = env.step(cmd)
         step += 1
         if term or trunc or t > args.t1:

@@ -1,0 +1,226 @@
+"""④' 통로(corridor) 계획기 (aiad-pass, C.PLANNER2=1).
+
+v07 계획기(planning.py)는 차량마다 '옆을 지나는 고원'을 놓고 그 사이를 코사인으로 이었다. 그래서
+  - 고원 경계에 큰 여유(앞뒤 LONG_MARGIN, 옆 TARGET_MARGIN 1.3m)가 쌓여 늦게 출발하고 멀리 떨어져 지났고,
+  - 남은 거리로 옮길 수 있는 속도를 횡가속 규칙(12m/s²)으로 따로 깎았다(facts 7.8·7.9절).
+여기서는
+  1. 차량을 시간에 따라 움직이는 상자로 보고(6km/h), 내 차 중심 s마다 '지나가도 되는 d 범위'(통로)를 만든다.
+     자동차·큰 차는 차로를 바꾸지 않고 차로 중앙(±0.15m)으로 다닌다(facts 4절): 횡위치를 차로 중앙에 붙이고
+     폭은 차종 값을 쓴다. 지난 차의 앞면은 그 차가 우리 뒤 범퍼보다 뒤로 가는 순간 바로 풀린다.
+  2. 통로 안에서 가장 매끄러운 d(s)를 최소제곱(1·2·3차 차분)으로 구한다. 경계는 벌점으로 지키고 반복한다.
+     최소로 옮기므로 경계에 붙어 지난다(여유 = P2_CLEAR).
+  3. 속도는 경로 자체의 곡률(도로 곡률 + d'')로만 정한다. 같은 경로는 어느 속도에서나 같은 조향으로 따라간다
+     (facts 5.6절). 제동 거리 안의 곡률만 본다.
+"""
+import math
+
+import numpy as np
+
+from . import config as C
+from .planning import Plan, finish
+from .world import WIDTH
+
+
+class PathPlan(Plan):
+    """격자 경로 d(s). offset은 선형 보간(빠름)."""
+
+    def __init__(self, ss, ds, limits, blocked):
+        knots = [(float(ss[i]), float(ss[i + 4]), float(ds[i]), float(ds[i + 4])) for i in range(0, len(ss) - 4, 4)]
+        super().__init__(knots, 0.0, "", blocked, limits)
+        self.ss, self.ds = ss, ds
+
+    def offset(self, s):
+        return float(np.interp(s, self.ss, self.ds))
+
+    def offsets(self, s):
+        return np.interp(s, self.ss, self.ds)
+
+
+def _second(n):
+    m = np.zeros((n - 2, n))
+    r = np.arange(n - 2)
+    m[r, r], m[r, r + 1], m[r, r + 2] = 1.0, -2.0, 1.0
+    return m
+
+
+_CACHE = {}
+
+
+def _ops(n, h):
+    key = (n, h)
+    if key not in _CACHE:
+        d1 = np.diff(np.eye(n), axis=0) / h
+        d2 = _second(n) / h ** 2
+        d3 = np.diff(d2, axis=0) / h
+        base = C.P2_W1 * d1.T @ d1 + C.P2_W2 * d2.T @ d2 + C.P2_W3 * d3.T @ d3
+        _CACHE[key] = (base, d2)
+    return _CACHE[key]
+
+
+def _obstacles(world, road, vehicles, d_now):
+    """(id, s 뒷면, s 앞면, d_lo, d_hi, moto) 내 차 중심 기준 상대 s. 기억 + 설명 안 되는 이번 검출."""
+    W = road.width
+    out, boxes = [], []
+    for track in world.tracks:
+        rear = track.s_back - world.s
+        front = track.s_front - world.s
+        if front + C.P2_LONG - C.REAR_X <= 0:
+            continue
+        moto = track.kind == "moto" or (C.MOTO_STICKY > 0 and track.moto_count >= C.MOTO_STICKY)
+        lo, hi = track.box(d_now)
+        if C.P2_SNAP and not moto and track.moto_count < 3:
+            c = (lo + hi) / 2
+            if abs(c) > C.P2_SNAP_MIN * W:              # 한쪽 차로에 있다: 차로 중앙, 차종 폭
+                c = math.copysign(W / 2, c)
+                half = WIDTH[track.kind] / 2 + 0.15
+                lo, hi = c - half, c + half
+        boxes.append((rear, front, lo, hi))
+        out.append((track.track_id, rear, front, lo, hi, moto))
+    for vehicle in vehicles:
+        if vehicle.s_far < 0 or vehicle.s_near > C.DETECTION_RANGE:
+            continue
+        if any(b0 - 2.0 <= vehicle.s_far and vehicle.s_near <= b1 + 1.0
+               and lo - 0.4 <= vehicle.d_min and vehicle.d_max <= hi + 0.4 for b0, b1, lo, hi in boxes):
+            continue
+        c, half = (vehicle.d_min + vehicle.d_max) / 2, max((vehicle.d_max - vehicle.d_min) / 2, C.WIDTH_MOTO / 2)
+        out.append((None, vehicle.s_near - C.OVERHANG_CAR, max(vehicle.s_far, vehicle.s_near + C.LENGTH_MOTO),
+                    c - half, c + half, True))
+    return sorted(out, key=lambda o: o[1])
+
+
+def plan2(scene, world, speed):
+    road = scene.road
+    v = max(speed, 0.0)
+    d_now = road.offset
+    W = road.width
+    limit = W - C.P2_EGO_HALF - C.EDGE_MARGIN
+    h = C.P2_STEP
+    ss = np.arange(0.0, C.P2_HORIZON + 1e-6, h)
+    n = len(ss)
+    limits = {"max": C.V_MAX}
+    sides = getattr(world, "_p2_sides", {})
+    k = C.OBJ_SPEED / max(v, 1.5 * C.OBJ_SPEED)          # 차량도 앞으로 간다: 내 차가 s만큼 갈 때 k·s
+    obstacles = _obstacles(world, road, scene.vehicles, d_now)
+    slope = np.zeros(n)
+    for _pass in range(C.P2_PASSES):
+        lo, hi, end, blocked, new_sides = _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits)
+        d = _solve(ss, lo, hi, end, d_now, road.heading)
+        # 경로가 기울어 있으면 차체 앞 모서리가 그만큼 옆으로 나간다: 다음 회에 통로를 좁힌다
+        slope = np.abs(np.gradient(d, h))
+    world._p2_sides = new_sides
+    result = PathPlan(ss, d, limits, blocked)
+    result.lo, result.hi = lo, hi
+    m = end
+    d2op = _ops(m, h)[1]
+
+
+    # 속도: 도로 곡률 + 경로 곡률(d''). 제동 거리 안만
+    if C.CURVE_PROFILE:
+        use = (road.kappa_s >= 0.0) & (road.kappa_s <= max(road.s_visible, 8.0))
+        if use.any():
+            v2 = (C.A_LAT_CURVE / np.maximum(road.kappa[use], 1e-4)
+                  + 2 * C.CURVE_DECEL * np.maximum(road.kappa_s[use] - C.CURVE_LEAD, 0.0))
+            limits["curve"] = float(math.sqrt(v2.min()))
+    else:
+        kappa = road.curvature_max(0.0, max(road.s_visible, 8.0))
+        limits["curve"] = math.sqrt(C.A_LAT_CURVE / max(kappa, 1e-4))
+    if m > 4:
+        dd = np.abs(d2op @ d[:m])
+        sk = ss[1:m - 1]
+        v2 = C.P2_A_PATH / np.maximum(dd, 1e-4) + 2 * C.P2_PATH_DECEL * np.maximum(sk - C.P2_PATH_LEAD, 0.0)
+        limits["path"] = float(math.sqrt(v2.min()))
+    if not road.valid:
+        limits["no_road"] = C.V_NO_ROAD
+    return finish(result, scene, world, d_now, limits)
+
+
+def _corridor(obstacles, ss, limit, k, d_now, sides, slope, limits):
+    h = ss[1] - ss[0]
+    n = len(ss)
+    lo = np.full(n, -limit)
+    hi = np.full(n, limit)
+    blocked = False
+    new_sides = {}
+    end = n
+    for tid, rear, front, d_lo, d_hi, moto in obstacles:
+        s0 = (rear - C.FRONT_X - C.P2_LONG) / (1 - k)
+        s1 = (front - C.REAR_X + C.P2_LONG) / (1 - k)
+        if s1 <= 0 or s0 >= ss[end - 1]:
+            continue
+        i0, i1 = max(int(math.floor(s0 / h)), 0), min(int(math.ceil(s1 / h)) + 1, n)
+        tilt = min(C.FRONT_X * float(slope[i0:i1].max()), C.P2_SLOPE_CAP) if i1 > i0 else 0.0
+        # 여유는 원하는 값(기울기·오토바이 포함)부터 최소값까지 줄여 가며 지나갈 쪽이 생기는지 본다
+        for clear in (C.P2_CLEAR + (C.P2_CLEAR_MOTO if moto else 0.0) + tilt,
+                      C.P2_CLEAR + (C.P2_CLEAR_MOTO if moto else 0.0),
+                      C.P2_CLEAR_MIN):
+            left_hi = d_lo - C.P2_EGO_HALF - clear            # 왼쪽으로 지날 때 내 d 상한
+            right_lo = d_hi + C.P2_EGO_HALF + clear           # 오른쪽으로 지날 때 하한
+            ok_left, ok_right = left_hi >= -limit, right_lo <= limit
+            if ok_left or ok_right:
+                break
+        if s0 <= 0:
+            # 이미 옆: 지금 있는 쪽. 그쪽 경계를 크게 넘었으면 추정이 틀린 것이다(가로지르지 않는다)
+            side = -1 if d_now < (d_lo + d_hi) / 2 else 1
+            need = d_now - left_hi if side < 0 else right_lo - d_now
+            if need > C.CROSS_MAX:
+                continue
+        elif ok_left and ok_right:
+            room_l, room_r = left_hi + limit, limit - right_lo
+            side = -1 if room_l >= room_r else 1
+            prev = sides.get(tid)
+            if prev is not None and abs(room_l - room_r) < C.P2_SIDE_HYST:
+                side = prev
+        elif ok_left:
+            side = -1
+        elif ok_right:
+            side = 1
+        else:
+            blocked = True
+            stop = rear - C.FRONT_X
+            limits["blocked"] = math.sqrt(2 * C.A_BRAKE * max(0.0, stop - C.EMERGENCY_GAP)) if stop > C.EMERGENCY_GAP \
+                else C.OBJ_SPEED
+            end = min(end, max(int(max(s0, 0.0) / h), 2))
+            continue
+        if tid is not None:
+            new_sides[tid] = side
+        if side < 0:
+            hi[i0:i1] = np.minimum(hi[i0:i1], left_hi)
+        else:
+            lo[i0:i1] = np.maximum(lo[i0:i1], right_lo)
+    bad = np.flatnonzero(lo > hi)                         # 통로가 끊기면 그 앞까지만 계획한다
+    if len(bad):
+        end = min(end, max(int(bad[0]), 2))
+    return lo, hi, end, blocked, new_sides
+
+
+def _solve(ss, lo, hi, end, d_now, heading):
+    """통로 [lo, hi] 안에서 1·2·3차 차분 최소. 경계는 넘은 점만 큰 무게로 경계에 묶어 다시 푼다."""
+    h = ss[1] - ss[0]
+    n, m = len(ss), end
+    lo_u, hi_u = lo[:m], hi[:m]
+    base, _ = _ops(m, h)
+    wref = np.full(m, C.P2_WREF)
+    matrix0 = base + np.diag(wref)
+    rhs0 = wref * C.D_PREF
+    anchor_w = np.zeros(m)
+    anchor_t = np.zeros(m)
+    anchor_w[0], anchor_t[0] = 1e6, d_now
+    if m > 1:
+        anchor_w[1], anchor_t[1] = C.P2_WHEAD, d_now + h * math.tan(heading)
+    act_hi = np.zeros(m, bool)
+    act_lo = np.zeros(m, bool)
+    d = np.full(m, d_now)
+    for _ in range(C.P2_ITERS):
+        act = act_hi | act_lo
+        w = anchor_w + np.where(act, C.P2_WBOUND, 0.0)
+        t = np.where(anchor_w > 0, anchor_t, np.where(act_hi, hi_u, np.where(act_lo, lo_u, 0.0)))
+        d = np.linalg.solve(matrix0 + np.diag(w), rhs0 + w * t)
+        new_hi = (d > hi_u + 0.01) & ~act_hi
+        new_lo = (d < lo_u - 0.01) & ~act_lo
+        if not (new_hi.any() or new_lo.any()):
+            break
+        act_hi |= new_hi
+        act_lo |= new_lo
+    if m < n:
+        d = np.concatenate([d, np.full(n - m, d[-1])])
+    return d

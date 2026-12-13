@@ -103,7 +103,12 @@ class Driver:
             self.last_t = t
             scene = self.parser.parse(labels, ego_motion(speed, steering_deg, dt), dt)
             self.world.update(t, speed, scene)
-            result = plan(scene, self.world, speed)
+            if C.PLANNER2:
+                from .planning2 import plan2
+                result = plan2(scene, self.world, speed)
+            else:
+                result = plan(scene, self.world, speed)
+            self.last_plan = result
             steer, aim = pursuit(scene.road, result, speed)
             v_cmd = result.speed
             if C.LOST_REACT and not scene.road.valid:

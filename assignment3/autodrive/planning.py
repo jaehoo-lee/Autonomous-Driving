@@ -236,6 +236,11 @@ def plan(scene, world, speed):
         limits["no_road"] = C.V_NO_ROAD
 
     result = Plan(knots, 0.0, "", blocked, limits)
+    return finish(result, scene, world, d_now, limits)
+
+
+def finish(result, scene, world, d_now, limits):
+    """계획 공통 마무리: 경로 위 차량 비상 정지, 빨간불, 정지 실격 방지. limits 최솟값이 속도와 이유가 된다."""
     # 경로 위에 보이는 차량이 있으면 그 앞에서 선다(계획이 틀렸을 때의 안전장치)
     for vehicle in scene.vehicles:
         gap = None
