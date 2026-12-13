@@ -192,16 +192,24 @@ def plan2(scene, world, speed):
 
 
     # 속도: 도로 곡률 + 경로 곡률(d''). 제동 거리 안만
+    a_curve = C.P2_A_CURVE or C.A_LAT_CURVE
+    if C.P2_A_CURVE_FREE > 0 and not any(o[0] != "blind" and o[1] < C.P2_FREE_RANGE for o in obstacles):
+        # 앞에 아는 차량이 없다: 곡선을 더 빨리(차량 충돌은 곡선 상한을 올릴수록 늘었다, 도로 이탈은 적었다)
+        a_curve = C.P2_A_CURVE_FREE
     if C.P2_RACE > 0:
         # 곡선 속도도 실제 경로 곡률로(도로가 굽은 곳만, 차로 변경 휨은 아래 path 규칙)
         kp = np.abs(smooth(kap[1:m - 1] + (d2op @ d[:m] if m > 2 else 0.0)))
+        if C.P2_CURVE_ROAD_ONLY:
+            # 경로 d''는 추정 흔들림으로 프레임마다 출렁여 순간 감속을 만든다(seed 7000060 32.3초 93→48km/h).
+            # 레이싱 라인은 실제 곡률을 줄이므로 도로 곡률만으로 정한다
+            kp = np.abs(smooth(kap[1:m - 1] + (1.0 - C.P2_CURVE_ROAD_ONLY) * (d2op @ d[:m] if m > 2 else 0.0)))
         sk = ss[1:m - 1]
         bent = (np.abs(kap[1:m - 1]) > C.P2_KAPPA_BENT) & (sk >= C.P2_V_SKIP)
         if bent.any():
-            v2 = (C.P2_A_CURVE or C.A_LAT_CURVE) / np.maximum(kp[bent], 1e-4) + 2 * C.CURVE_DECEL * np.maximum(sk[bent] - C.CURVE_LEAD, 0.0)
+            v2 = a_curve / np.maximum(kp[bent], 1e-4) + 2 * C.CURVE_DECEL * np.maximum(sk[bent] - C.CURVE_LEAD, 0.0)
             limits["curve"] = float(math.sqrt(v2.min()))
             kr = np.abs(kap[1:m - 1])[bent]       # 도로 곡률만으로의 상한(경로 휨 몫을 뺀 것): 이건 미루지 않는다
-            road_v = float(math.sqrt(((C.P2_A_CURVE or C.A_LAT_CURVE) / np.maximum(kr, 1e-4)
+            road_v = float(math.sqrt((a_curve / np.maximum(kr, 1e-4)
                                       + 2 * C.CURVE_DECEL * np.maximum(sk[bent] - C.CURVE_LEAD, 0.0)).min()))
         else:
             limits["curve"] = C.V_MAX

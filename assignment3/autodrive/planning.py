@@ -295,11 +295,17 @@ def finish(result, scene, world, d_now, limits):
         if reach <= stop - C.SIG_LINE_GAP:
             launch = True
         else:
-            limits["red_light"] = math.sqrt(2 * C.A_BRAKE * max(0.0, stop - C.SIG_HOLD))
+            limits["red_light"] = math.sqrt(2 * (C.SIG_DECEL or C.A_BRAKE) * max(0.0, stop - C.SIG_HOLD))
+    elif C.SIG_LAUNCH and C.SIG_DECEL > 0 and world.light_red and world.stop_s is not None:
+        # 15m 진입 전: 진입 시각이 늦어질수록 초록도 늦다. 미리 감속하지 않고 15m 안에서 세게 선다
+        limits["red_light"] = math.sqrt(2 * C.SIG_DECEL * max(0.0, world.stop_distance() - C.SIG_HOLD))
     if world.light_red and not launch and "red_light" not in limits:
         stop = world.stop_distance()
         if stop is not None:
             limit = math.sqrt(2 * C.A_BRAKE * max(0.0, stop - C.STOP_HOLD))
+            if C.SIG_PANEL_DECEL > 0 and world.stop_s is None:
+                # 패널만 보일 때(정지선은 아직): 패널 어림은 정지선을 가장 가깝게 잡는다. 세게 설 수 있으니 늦게 감속
+                limit = math.sqrt(2 * C.SIG_PANEL_DECEL * max(0.0, stop - C.STOP_HOLD))
             if world.stop_s is None and world.red_wait > C.RED_WAIT_CREEP:
                 # 패널로 어림한 위치에 섰는데 신호가 안 바뀐다: 정지선이 보일 때까지 천천히 다가간다
                 limit = max(limit, C.V_CREEP_SIGNAL)
