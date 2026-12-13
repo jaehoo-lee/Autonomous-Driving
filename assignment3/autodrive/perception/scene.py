@@ -214,6 +214,7 @@ class SceneParser:
         # 상태: -1 화면 밖, 0 도로 아님, 1 도로, 2 차량(그 뒤 도로 끝은 가려져 모른다)
         state = np.where(_SCAN_IN, np.where(cls == C.C_VEHICLE, 2, self.road_like[cls].astype(np.int8)), -1)
         centers, weights, edges, pairs, singles = [], [], [], [], []
+        kinds = []      # 진단: 0 양 끝, 1 한 끝(원 따라), 2 가운데 점선, 3 한 끝(법선)
         width = self.width
         # 기대한 각도에서 이만큼 넘게 떨어진 호는 버린다. C.SCAN_GATE_LOST_OPEN: 도로를 잃은 뒤에는 기대(이전 중심선)부터
         # 틀렸을 수 있어 버리지 않고 가장 가까운 호를 받는다(seed 7000024)
@@ -252,11 +253,13 @@ class SceneParser:
                     phi = (phi_a + phi_b) / 2
                     centers.append((C.CAM_X + radius * math.cos(phi), radius * math.sin(phi)))
                 weights.append(1.0)
+                kinds.append(0)
                 pairs.append((pa, pb))
             elif not (C.SCAN_EDGE_NORMAL or C.SCAN_SINGLE_NORMAL) and (not cut_a or not cut_b):
                 phi = phi_a + width / radius if not cut_a else phi_b - width / radius
                 centers.append((C.CAM_X + radius * math.cos(phi), radius * math.sin(phi)))
                 weights.append(0.5)
+                kinds.append(1)
             elif not cut_a:
                 singles.append((pa[0], pa[1], 1.0))             # 왼쪽 끝: 중심은 오른쪽(+d)
             elif not cut_b:
@@ -285,12 +288,15 @@ class SceneParser:
                 ok = np.abs(d_mark) < (C.MARK_GATE * width if math.isfinite(gate) else 1.5 * width)
                 centers.extend(mk[ok].tolist())
                 weights.extend([C.MARK_W] * int(ok.sum()))
+                kinds.extend([2] * int(ok.sum()))
         if singles:
             e = np.array(singles)
             s_edge, d_edge = prior.project(e[:, 0], e[:, 1])
             centers.extend(prior.points(s_edge, d_edge + e[:, 2] * width).tolist())
             weights.extend([0.5] * len(singles))
+            kinds.extend([3] * len(singles))
         self.last_edges = edges
+        self.last_centers, self.last_kinds = np.array(centers).reshape(-1, 2), np.array(kinds)
         return np.array(centers).reshape(-1, 2), np.array(weights), np.array(pairs).reshape(-1, 2, 2)
 
     def _road(self, labels, motion, dt):
@@ -298,6 +304,7 @@ class SceneParser:
         카메라가 못 보는 내 차 바로 앞·뒤는 이전 프레임에서 본 중심선이 채운다."""
         prior = RoadModel(False, self.width, s_visible=5.0) if self.previous is None else self.previous.moved(*motion, False)
         prior.width = self.width
+        self._speed = math.hypot(motion[0], motion[1]) / dt if dt > 0 else 0.0
         centers, weights, pairs = self._scan(labels, prior)
         model = None
         if len(centers) >= C.FIT_MIN_POINTS:
@@ -351,7 +358,7 @@ class SceneParser:
         n = len(grid)
         anchor = prior.points(grid)
         mu = np.where(grid <= prior.s_visible, C.PRIOR_WEIGHT, C.PRIOR_WEIGHT_FAR)
-        if C.PRIOR_HIDDEN_W < 1.0:
+        if C.PRIOR_HIDDEN_W < 1.0 and getattr(self, "_speed", 0.0) < C.PRIOR_HIDDEN_V:
             # 카메라가 못 보는 내 차 근처(가장 가까운 중심점보다 앞쪽 안)는 이전 중심선만 붙잡고 있다. 내 회전 추정 오차가
             # 거기 쌓이면 '차가 도로와 나란하다'로 굳어(저속 3~15km/h에서 방향 오차 평균 10°, 55%가 10° 넘음) 보이는
             # 중심점으로 고쳐지지 않는다. 그 구간의 이전 중심선 무게를 낮춰 보이는 도로를 매끄럽게 이어 붙인다

@@ -35,6 +35,21 @@ TRUTH_ROAD = os.environ.get("PASS_TRUTH_ROAD", "")   # 진단 전용(차량 검�
 # "1": 도로 모양·내 위치 모두 정답 / "pose": 카메라 도로 모양 + 정답 내 위치(d, 방향) / "shape": 정답 모양 + 카메라 내 위치
 
 
+def _center_err(parser, tru):
+    """중심점 종류별 [개수, 정답 중심선 대비 평균 횡오차, 가까운(10m 안) 것의 평균 횡오차]."""
+    cs, ks = getattr(parser, "last_centers", None), getattr(parser, "last_kinds", None)
+    out = {}
+    if cs is None or len(cs) == 0 or ks is None or len(ks) != len(cs):
+        return out
+    ss, dd = tru.project(cs[:, 0], cs[:, 1])
+    for k in range(4):
+        m = ks == k
+        if m.any():
+            near = m & (ss < 10.0)
+            out[str(k)] = [int(m.sum()), round(float(dd[m].mean()), 2), round(float(dd[near].mean()), 2) if near.any() else None]
+    return out
+
+
 def _repose(road, d_target, h_target):
     """도로 꺾은선을 내 차 원점으로 돌리고 옆으로 밀어 offset·heading을 맞춘다(모양은 그대로)."""
     from autodrive.perception.scene import RoadModel
@@ -99,7 +114,8 @@ def run(seed):
                                        y=[round(ylat(cam, x) - ylat(tru, x), 2) for x in (3, 6, 10, 15)],
                                        k=[round(float(np.interp(x, cam.kappa_s, cam.kappa_sgn)), 3) for x in (3, 8, 15)]
                                          + [round(float(np.interp(x, tru.kappa_s, tru.kappa_sgn)), 3) for x in (3, 8, 15)],
-                                       on=bool(env._on_road()), v=round(env.vehicle_state()["speed_kmh"])))
+                                       on=bool(env._on_road()), v=round(env.vehicle_state()["speed_kmh"]),
+                                       c=_center_err(driver.parser, tru)))
                     return cam
                 if TRUTH_ROAD == "near":
                     # 정답 모양·위치지만 카메라가 본 거리까지만(그 너머는 직선으로 이어짐, 유효 여부도 카메라 그대로)

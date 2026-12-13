@@ -257,3 +257,4 @@ P2_DEBOUNCE_ROAD = 0       # 1: 미루기는 경로 휨 몫만(도로 곡률만�
 PRIOR_HIDDEN_W = 1.0       # <1: 내 차 근처 안 보이는 구간(-PRIOR_HIDDEN_BACK ~ 가장 가까운 중심점)의 이전 중심선 무게 배율
 PRIOR_HIDDEN_BACK = 5.0
 ROAD_END_TRIM = 0.0        # >0: 앞 2~8m 굽음과 반대로 이만큼 넘게 휘는 먼 쪽은 끊고 직선으로(헤어핀 끝 휨)
+PRIOR_HIDDEN_V = 1e9         # PRIOR_HIDDEN_W는 이 속도(m/s) 아래에서만
