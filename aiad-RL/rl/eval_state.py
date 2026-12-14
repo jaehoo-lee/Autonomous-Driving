@@ -3,7 +3,7 @@ import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if __name__ == '__main__':
     from state_rl import *
-    net = StatePolicy().cuda(); net.load_state_dict(torch.load(sys.argv[1], weights_only=True)['model'])
+    net = load_state(StatePolicy().cuda(), sys.argv[1])
     V = VecRGB(6, 24, guard=3, blind=True, seed0=77); E = []; from collections import Counter
     for t in range(3200):
         with torch.no_grad(): V.v['act'][:] = decode(net.logits(obs_of(V))).cpu().numpy()

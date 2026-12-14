@@ -10,7 +10,7 @@ os.environ.setdefault('GT_SET', 'MARGIN_LONG=0.0')
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 from vec_rgb import VecRGB, ep_summary, NPRIV
 from rlpkg.policy2 import STEER, SPEED, NS, NV, grid, decode
-NOBS = NPRIV + 4 + 2
+NOBS = NPRIV + 4 + 2 + 4
 
 
 class Body(nn.Module):
@@ -46,7 +46,19 @@ class StatePolicy(nn.Module):
 
 def obs_of(V, dev='cuda'):
     s = V.v['scal']
-    return torch.from_numpy(np.concatenate([V.v['priv'], s, np.stack([s[:, 0] - s[:, 3], s[:, 1] - s[:, 2]], 1)], 1)).to(dev)
+    return torch.from_numpy(np.concatenate([V.v['priv'], s, np.stack([s[:, 0] - s[:, 3], s[:, 1] - s[:, 2]], 1), V.v['dyn']], 1)).to(dev)
+
+
+def load_state(net, path):
+    """older checkpoints lack the last 4 inputs (slip, yaw rate, wheel angle, acceleration): start them at zero weight"""
+    sd = torch.load(path, map_location='cpu', weights_only=True)['model']
+    for k, v in net.state_dict().items():
+        o = sd[k]
+        if o.shape != v.shape:
+            n = torch.zeros_like(v.cpu())
+            if k == 'sd': n += .4
+            n[..., :o.shape[-1]] = o; sd[k] = n
+    net.load_state_dict(sd); return net
 
 
 def lpe(lo, a):
@@ -67,7 +79,7 @@ if __name__ == '__main__':
         s = ' '.join(map(str, x)); print(s, flush=True); log.write(s + '\n'); log.flush()
     P(vars(a)); from dagger3 import bc_loss
     net = StatePolicy().cuda(); D = 'cuda'; sg, vg = grid(STEER, D), grid(SPEED, D)
-    if a.init: net.load_state_dict(torch.load(a.init, weights_only=True)['model'])
+    if a.init: load_state(net, a.init)
     else:   # ---- imitation of the planner, student drives
         V = VecRGB(a.procs, 16, guard=0, teacher=True, blind=True, seed0=a.seed0); n = V.n
         opt = torch.optim.AdamW(net.parameters(), 1e-3); N = 2500; X = torch.zeros(N, n, NOBS, device=D); Y = torch.zeros(N, n, 2, device=D)
@@ -93,7 +105,7 @@ if __name__ == '__main__':
         torch.save(dict(model=net.state_dict()), os.path.join(out, 'bc.pt'))
     V = VecRGB(a.procs, a.k, guard=3, teacher=False, blind=True, seed0=a.seed0 + 5000); n = V.n; T = a.T
     po = torch.optim.Adam(net.pi.parameters(), a.lr, eps=1e-5); vo = torch.optim.Adam(net.vf.parameters(), 5e-4, eps=1e-5)
-    t0 = tl = ts = time.time(); up = dec = 0; E, S = [], []; lr = a.lr; warm = 5 if a.init else 15
+    t0 = tl = ts = time.time(); up = dec = 0; E, S = [], []; lr = a.lr; ema = {k: v.clone() for k, v in net.state_dict().items()}; warm = 25 if a.init else 15
     to = lambda x: torch.from_numpy(x.copy()).to(D)
     while time.time() - t0 < a.minutes * 60:
         B = {k: [] for k in 'x a lp v r d'.split()}
@@ -115,7 +127,7 @@ if __name__ == '__main__':
         for pg in po.param_groups: pg['lr'] = lr * fr
         for ep in range(a.epochs):
             for i in torch.randperm(len(A), device=D).chunk(a.mb):
-                vl = F.smooth_l1_loss(net.value(f['x'][i]), Rt[i]); vo.zero_grad(); vl.backward(); nn.utils.clip_grad_norm_(net.vf.parameters(), 5.); vo.step()
+                vl = F.mse_loss(net.value(f['x'][i]) / 10., Rt[i] / 10.); vo.zero_grad(); vl.backward(); nn.utils.clip_grad_norm_(net.vf.parameters(), 5.); vo.step()
                 if up < warm or stop: continue
                 lp, es, ev = lpe(net.logits(f['x'][i]), f['a'][i]); lr_ = lp - f['lp'][i]; r = lr_.exp()
                 pl = -torch.min(r * A[i], r.clamp(1 - a.clip, 1 + a.clip) * A[i]).mean(); loss = pl - a.ent * (es + ev).mean()
@@ -123,9 +135,10 @@ if __name__ == '__main__':
                 kl = ((r - 1) - lr_).mean().item(); ks.append(kl); S.append([pl.item(), vl.item(), es.mean().item(), ev.mean().item(), kl])
                 stop = kl > 1.5 * a.kl
         if ks: m = np.mean(ks); lr = min(max(lr * (1.1 if m < a.kl / 2 else .9 if m > a.kl else 1.), 1e-5), 1e-3)
+        for k, v in net.state_dict().items(): ema[k].lerp_(v, .02)
         up += 1; E += V.episodes()
         if time.time() - tl > 180:
             P(f'{(time.time() - t0) / 60:.0f}m dec {dec / 1e6:.1f}M up {up} {dec / (time.time() - t0):.0f}/s lr {lr * fr:.1e} pl/vl/es/ev/kl {np.round(np.mean(S, 0), 4) if S else ""} expl {float(1 - (ret - B["v"]).var() / ret.var()):.2f}', ep_summary(E)); E, S, tl = [], [], time.time()
-            torch.save(dict(model=net.state_dict()), os.path.join(out, 'last.pt'))
+            torch.save(dict(model=net.state_dict()), os.path.join(out, 'last.pt')); torch.save(dict(model=ema), os.path.join(out, 'ema.pt'))
         if time.time() - ts > 1800: ts = time.time(); torch.save(dict(model=net.state_dict()), os.path.join(out, f'm{(time.time() - t0) / 60:.0f}.pt'))
     torch.save(dict(model=net.state_dict()), os.path.join(out, 'last.pt')); P('done'); V.close()

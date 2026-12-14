@@ -15,12 +15,27 @@ import numpy as np
 REPEAT = 2
 NPRIV = 8 + 42 + 72 + 3 + 6
 FIELDS = dict(rgb=('B', (180, 320, 3)), seg=('B', (180, 320)), scal=('f', (4,)), act=('f', (2,)), label=('f', (2,)),
-              priv=('f', (NPRIV,)), rew=('f', ()), done=('B', ()), first=('B', ()))
-R = dict(coll=float(os.environ.get('R_COLL', 8)), red=15.0, off=4.0, abort=20.0, smooth=0.0)
+              priv=('f', (NPRIV,)), dyn=('f', (4,)), rew=('f', ()), done=('B', ()), first=('B', ()))
+_r = lambda k, d: float(os.environ.get('R_' + k, d))
+R = dict(coll=_r('COLL', 8), red=_r('RED', 15), off=_r('OFF', 4), ent=_r('ENT', .5), abort=_r('ABORT', 20), near=_r('NEAR', 0), gap=_r('GAP', .4), edge=_r('EDGE', .3), smooth=_r('SMOOTH', 0))
 
 
 def views(raw, n):
     return {k: np.frombuffer(raw[k], dtype={'B': np.uint8, 'f': np.float32}[t]).reshape((n,) + s) for k, (t, s) in FIELDS.items()}
+
+
+def clearance(e):
+    """gap (m) between our body rectangle and the nearest vehicle rectangle (separating axes), for reward shaping"""
+    h = e.car.hull; a = h.angle; c, s = math.cos(a), math.sin(a); x, y = h.position; x -= .1 * s; y += .1 * c
+    P = e._traffic_timeline.poses[min(e.step_count, e._traffic_timeline.steps)]
+    dx, dy = P[:, 0] - x, P[:, 1] - y; near = np.flatnonzero(dx * dx + dy * dy < 144.)
+    if not len(near): return 9.
+    dx, dy, b = dx[near], dy[near], P[near, 2]; O = e.scenario['obstacles']
+    w = np.array([O[i]['width'] for i in near]) / 2; l = np.array([O[i]['length'] for i in near]) / 2
+    cb, sb = np.cos(b), np.sin(b); k = np.abs(c * cb + s * sb); q = np.abs(s * cb - c * sb); W, L = 1.24, 2.5
+    g = np.maximum.reduce((np.abs(dx * c + dy * s) - W - w * k - l * q, np.abs(-dx * s + dy * c) - L - w * q - l * k,
+                           np.abs(dx * cb + dy * sb) - w - W * k - L * q, np.abs(-dx * sb + dy * cb) - l - W * q - L * k))
+    return float(g.min())
 
 
 class Env:
@@ -33,6 +48,7 @@ class Env:
             from label_cam import LabelCamera
             self.lab = LabelCamera()
         self.rng = np.random.default_rng(seed0)
+        if blind: self.te.env._apply_traffic_frame = lambda frame: None  # poses come from the timeline; dicts only feed the renderers
         self.guard_mode, self.use_teacher = guard, teacher
         if guard in (1, 2):
             from rlpkg.guard2 import GuardStack
@@ -57,7 +73,7 @@ class Env:
             from gtteacher import GTTeacher
             self.t = GTTeacher(e, cv=True)
         if self.guard_mode in (1, 2): self.g.reset()
-        self.prev = (0., 0.); self.ret = 0.
+        self.prev = (0., 0.); self.ret = 0.; self.v0 = 0.
 
     def observe(self, v, i):
         e = self.te.env
@@ -71,12 +87,14 @@ class Env:
         m = e.metrics
         ex = [tg, float(m.off_road), m.stopped_frames / 250., m.off_road_frames / 250., m.progress / 100., e.step_count / 5000.]
         v['priv'][i] = np.concatenate([ob, ex])
+        hull = e.car.hull; lv = hull.linearVelocity; rt = hull.GetWorldVector((1., 0.))
+        v['dyn'][i] = ((lv[0] * rt[0] + lv[1] * rt[1]) / 3., hull.angularVelocity / 1.5, e._steering / .4, (vs['speed_kmh'] - self.v0) / 20.); self.v0 = vs['speed_kmh']
         if self.use_teacher:
             v['label'][i] = self.t.command()
 
     def step(self, v, i):
         e = self.te.env; m = e.metrics
-        a, sp = float(v['act'][i, 0]), float(v['act'][i, 1])
+        a, sp = float(v['act'][i, 0]), float(v['act'][i, 1]); rs = R['smooth'] * ((a - self.prev[0]) / 30.) ** 2
         self.prev = (a, sp)
         if self.guard_mode in (1, 2):
             vs = e.vehicle_state()
@@ -100,7 +118,12 @@ class Env:
         e._camera = cam
         r = (m.furthest - f0) / 27.78 - .02 * n
         r -= R['coll'] * (m.collision_count - c0) + R['red'] * (m.traffic_violations - r0)
-        if m.off_road: r -= R['off'] * .02 * n + (.5 if not off0 else 0.)
+        if m.off_road: r -= R['off'] * .02 * n + (R['ent'] if not off0 else 0.)
+        r -= rs
+        if R['near'] and not done:
+            _, _, _, d, psi = self.te._ego()
+            g = clearance(e) / R['gap']; ed = (e.half_width - abs(d) - 1.1 - 1.7 * abs(math.sin(psi))) / R['edge']
+            r -= R['near'] * .02 * n * (max(0., 1. - max(g, 0.)) + max(0., 1. - max(ed, 0.)))
         if done and not m.finished: r -= R['abort']
         v['rew'][i] = r; v['done'][i] = done; self.ret += r
         if done:

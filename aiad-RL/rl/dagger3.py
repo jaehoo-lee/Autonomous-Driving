@@ -85,8 +85,8 @@ if __name__ == '__main__':
     V = VecRGB(a.procs, a.k, guard=a.guard, teacher=not a.state, rgb_procs=a.rgb, seed0=a.seed0); n = V.n
     seg, hist = Seg(V), Hist(n)
     if a.state:
-        from state_rl import StatePolicy, obs_of
-        tea = StatePolicy().cuda().eval(); tea.load_state_dict(torch.load(a.state, weights_only=True)['model'])
+        from state_rl import StatePolicy, obs_of, load_state
+        tea = load_state(StatePolicy().cuda(), a.state).eval()
     net = Net2(naux=len(AUX)).cuda().to(memory_format=torch.channels_last)
     if a.init: net.load_state_dict(torch.load(a.init, weights_only=True)['model'], strict=False)
     act_net = Net2(naux=len(AUX)).cuda().to(memory_format=torch.channels_last); act_net.load_state_dict(net.state_dict())
