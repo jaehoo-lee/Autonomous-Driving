@@ -38,3 +38,7 @@ SegNet(팀 가중치 그대로) -> 순환 정책(policy2.pt, 25 Hz) -> 적색 �
     bash: runs 폴더에 rlpkg, models(segnet.pt, policy2.pt), launch.py, controller.py, requirements.txt를 모은 뒤
     python rl/build_zip2.py <폴더> submission/assignment3_submit.zip
     python rl/check_zip.py submission/assignment3_submit.zip   (제출 규칙 점검)
+
+## 제출본(assignment3_submit.zip) 랜덤 시드 100개
+
+시드별 값: metrics_100seeds.csv (프레임 동기 평가, 2026-12-14)
