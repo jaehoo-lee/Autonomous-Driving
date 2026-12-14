@@ -24,14 +24,14 @@ finished = False
 
 
 def receive():
-    """Keep only the newest frame. The frame number drives the decision rate and the guard timers."""
+    """Keep only the newest frame. The number of frames received drives the decision rate and the guard timers."""
     global latest, finished
     count = 0
     try:
         for line in sys.stdin:
             packet = json.loads(line)
             rgb = np.frombuffer(base64.b64decode(packet["rgb"]), dtype=np.uint8).reshape(180, 320, 3).copy()
-            step = int(packet.get("step", count))
+            step = count  # own frame counter: only rgb, speed and steering are read from the packet
             count += 1
             with condition:
                 latest = (rgb, float(packet["speed_kmh"]), float(packet["steering_deg"]), step)

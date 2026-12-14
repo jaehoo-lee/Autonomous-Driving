@@ -24,7 +24,7 @@
 ## 구성
 
 SegNet(팀 가중치 그대로) -> 순환 정책(policy2.pt, 25 Hz) -> 적색 신호/차간 가드, 조향 가드, 잔디 복귀 규칙.
-입력은 전방 카메라, 속도, 조향각, 프레임 번호뿐이다. 시뮬레이터 상태는 학습용 교사와 채점에만 썼다.
+입력은 전방 카메라, 속도, 조향각뿐이다(프레임 수는 받은 줄을 직접 센다). 시뮬레이터 상태는 학습용 교사와 채점에만 썼다.
 
 ## 시도했으나 채택하지 않은 것
 
@@ -36,4 +36,5 @@ SegNet(팀 가중치 그대로) -> 순환 정책(policy2.pt, 25 Hz) -> 적색 �
 ## ZIP 만들기
 
     bash: runs 폴더에 rlpkg, models(segnet.pt, policy2.pt), launch.py, controller.py, requirements.txt를 모은 뒤
-    python rl/build_zip2.py <폴더> submission/assignment3_new.zip
+    python rl/build_zip2.py <폴더> submission/assignment3_submit.zip
+    python rl/check_zip.py submission/assignment3_submit.zip   (제출 규칙 점검)
