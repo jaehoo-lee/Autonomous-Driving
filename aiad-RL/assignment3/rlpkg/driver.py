@@ -12,7 +12,7 @@ class Driver:
         m = Path(root) / 'models'
         self.seg = SegModel(m / 'segnet.pt', device=device, **kw)
         self.pol = Policy2(m / 'policy2.pt', self.seg.device)
-        self.guard = GuardStack(mode=int(os.environ.get('A3_GUARD', 2)) if guard is None else guard)
+        self.guard = GuardStack(mode=int(os.environ.get('A3_GUARD', 1)) if guard is None else guard)
         blank = np.zeros((180, 320, 3), np.uint8)
         for _ in range(10): self.pol.act(self.seg.predict(blank), 0., 0.)
         self.reset()

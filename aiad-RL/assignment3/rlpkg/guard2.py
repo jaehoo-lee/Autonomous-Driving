@@ -23,7 +23,7 @@ class SignalGuard(Guard):
 
 
 class GuardStack:
-    def __init__(self, mode=1, green_frames=162, a_sig=30.0, sig_margin=2.0):
+    def __init__(self, mode=1, green_frames=152, a_sig=30.0, sig_margin=1.2):
         self.mode = mode
         self.g = SignalGuard(vehicle=mode >= 2, green_frames=green_frames, a_sig=a_sig, sig_margin=sig_margin)
         self.s = MemorySteerGuard(margin_lat=0.6) if mode == 3 else SteerGuard() if mode == 2 else None
